@@ -2,7 +2,7 @@
 
 - status: active
 - created: 2026-12-23 07:27 +00:00
-- updated: 2026-12-23 07:27 +00:00
+- updated: 2026-12-23 07:34 +00:00
 - scene: 版本验收
 
-流程图基线与图面改进见 docs/flowchart-design.md。测试源码和离线验收入口在 tests/ 和 scripts/。
+流程图基线与图面改进见 docs/flowchart-design.md。0.1.0 的彩色离线件只进入私有草稿，用户反馈要求黑白后停止发布旧草稿。0.1.1 将灰阶约束进渲染和输入校验，并增加彩色注入反例。测试源码和离线验收入口在 tests/ 和 scripts/。

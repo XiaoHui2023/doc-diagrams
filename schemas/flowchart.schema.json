@@ -30,10 +30,7 @@
       ]
     },
     "theme": {
-      "enum": [
-        "light",
-        "mono"
-      ]
+      "const": "mono"
     },
     "nodes": {
       "type": "array",

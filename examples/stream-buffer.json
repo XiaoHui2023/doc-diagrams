@@ -3,7 +3,6 @@
   "kind": "flowchart",
   "title": "Stream buffer · Output transaction",
   "subtitle": "A ready/valid transfer completes at the rising edge; persistent backpressure can time out.",
-  "theme": "light",
   "direction": "down",
   "nodes": [
     {

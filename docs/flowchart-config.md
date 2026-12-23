@@ -7,7 +7,7 @@ UTF-8 JSON。入口为 `doc-diagrams flowchart <config.json>`，配置结构见 
 | `version`, `kind` | `1` 和 `"flowchart"` |
 | `title`, `subtitle` | 标题和可选上下文，支持中英文与自动换行 |
 | `direction` | `down`（缺省）或 `right` |
-| `theme` | `light`（缺省）或 `mono` |
+| `theme` | 可省略。显式填写时使用 `mono` |
 | `nodes` | 节点列表，每项有唯一 `id`、`type`、`label`，可附 `detail` |
 | `edges` | 连接列表，每项有 `from`、`to`，可附 `label`、`type` 和 `returnRoute` |
 

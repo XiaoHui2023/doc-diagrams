@@ -1,23 +1,13 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 
 const font = 'Noto Sans CJK SC, sans-serif';
-const palettes = {
-  light: {
-    text: '#172D42', muted: '#425A70', rule: '#D3DDE6', line: '#245B86', retry: '#8A4B13', error: '#9A3541',
-    start: ['#EAF6F3', '#397C70', '#176459'],
-    action: ['#EDF5FB', '#527CA1', '#245B86'],
-    decision: ['#FFF1D8', '#9B773D', '#6F451B'],
-    success: ['#EAF6F3', '#397C70', '#176459'],
-    failure: ['#FBEFF1', '#A65A65', '#9A3541']
-  },
-  mono: {
-    text: '#202020', muted: '#484848', rule: '#D7D7D7', line: '#303030', retry: '#515151', error: '#202020',
-    start: ['#FFFFFF', '#515151', '#202020'],
-    action: ['#FFFFFF', '#515151', '#202020'],
-    decision: ['#F1F1F1', '#515151', '#202020'],
-    success: ['#F5F5F5', '#515151', '#202020'],
-    failure: ['#FFFFFF', '#303030', '#202020']
-  }
+const palette = {
+  text: '#181818', muted: '#414141', rule: '#D0D0D0', line: '#252525', retry: '#474747', error: '#181818',
+  start: ['#FFFFFF', '#343434', '#181818'],
+  action: ['#FFFFFF', '#414141', '#181818'],
+  decision: ['#F2F2F2', '#343434', '#181818'],
+  success: ['#F2F2F2', '#343434', '#181818'],
+  failure: ['#FFFFFF', '#181818', '#181818']
 };
 
 const roles = {
@@ -84,13 +74,13 @@ function measure(node) {
   };
 }
 
-function shape(node, positioned, palette) {
+function shape(node, positioned) {
   const type = node.type;
   const [fill, stroke, ink] = palette[type === 'error' ? 'failure' : type];
   const { width, height, inkHeight, primary, secondary } = positioned;
   const shape = type === 'decision'
     ? `<polygon points="${width / 2},0 ${width},${height / 2} ${width / 2},${height} 0,${height / 2}" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`
-    : `<rect width="${width}" height="${height}" rx="${type === 'action' ? 8 : Math.min(height / 2, 23)}" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`;
+    : `<rect width="${width}" height="${height}" rx="${type === 'action' ? 8 : Math.min(height / 2, 23)}" fill="${fill}" stroke="${stroke}" stroke-width="${type === 'error' ? 2.2 : 1.5}"/>`;
   const y = (height - inkHeight) / 2 + 16;
   return `<g data-node="${xml(node.id)}" data-type="${type}" transform="translate(${n(positioned.x)} ${n(positioned.y)})">${shape}${words(primary, width / 2, y, { size: 16, color: ink, weight: 700, anchor: 'middle' })}${secondary.length ? words(secondary, width / 2, y + 21 * primary.length, { size: 14, color: palette.muted, anchor: 'middle' }) : ''}</g>`;
 }
@@ -147,7 +137,7 @@ function layoutInput(config, dimensions) {
   };
 }
 
-function drawEdge(semantic, actual, nodes, palette) {
+function drawEdge(semantic, actual, nodes) {
   if (!actual.sections?.length) throw new Error(`Could not lay out ${semantic.from} → ${semantic.to}`);
   const { from, to, returnRoute } = semantic;
   const type = semantic.type ?? 'normal';
@@ -167,7 +157,6 @@ function drawEdge(semantic, actual, nodes, palette) {
 }
 
 export async function renderFlow(config) {
-  const palette = palettes[config.theme ?? 'light'];
   const dimensions = new Map(config.nodes.map(node => [node.id, measure(node)]));
   const { labelSizes, ...input } = layoutInput(config, dimensions);
   const layout = await new ELK().layout(input);
@@ -179,11 +168,11 @@ export async function renderFlow(config) {
   const defs = [...markers].map(type =>
     `<marker id="arrow-${type}" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="9" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 4L0 8Z" fill="${palette[roles[type][0]]}"/></marker>`
   );
-  const edges = layout.edges.map(edge => drawEdge(config.edges[Number(edge.id.slice(5))], edge, nodes, palette));
+  const edges = layout.edges.map(edge => drawEdge(config.edges[Number(edge.id.slice(5))], edge, nodes));
   const labels = layout.edges.flatMap(edge => (edge.labels ?? []).map(label =>
     `<g data-edge-label="${edge.id}"><rect x="${n(label.x)}" y="${n(label.y)}" width="${label.width}" height="${label.height}" rx="5" fill="#FFFFFF" stroke="${palette.rule}"/>${words(labelSizes.get(label.id), label.x + label.width / 2, label.y + 16, { size: 14, color: palette.text, anchor: 'middle' })}</g>`
   ));
-  const content = [edges, [...nodes.values()].map(node => shape(node, node, palette)), labels].flat().join('\n');
+  const content = [edges, [...nodes.values()].map(node => shape(node, node)), labels].flat().join('\n');
   const title = wrap(config.title, 26, 625);
   const subtitle = wrap(config.subtitle, 14, 623);
   const headerBottom = 30 + title.length * 31 + subtitle.length * 19;

@@ -105,13 +105,14 @@ def render_checks(root, config):
         assert any(near_boundary(*p, bounds[edge["from"]]) for p in starts), edge
         assert len(marked) == 1 and near_boundary(*marked[0], bounds[edge["to"]]), edge
 
-    if config.get("theme") == "mono":
-        for element in root.iter():
-            for prop in ("fill", "stroke"):
-                hex_ = element.get(prop, "")
-                if re.fullmatch(r"#[\da-fA-F]{6}", hex_):
-                    red, green, blue = [int(hex_[i : i + 2], 16) for i in (1, 3, 5)]
-                    assert red == green == blue
+    for element in root.iter():
+        for prop in ("fill", "stroke"):
+            paint = element.get(prop, "")
+            if re.fullmatch(r"#[\da-fA-F]{6}", paint):
+                red, green, blue = [int(paint[i : i + 2], 16) for i in (1, 3, 5)]
+                assert red == green == blue
+            else:
+                assert paint in ("", "white", "black", "none"), paint
     return low, len(nodes), len(routes), len(labels)
 
 
@@ -156,6 +157,11 @@ def exercise(config, rendered):
         result = cli("flowchart", source, "--out", root / "invalid-branch")
         assert result.returncode != 0 and "distinctly labelled branches" in result.stderr
         assert not (root / "invalid-branch").exists()
+        changed["edges"][2]["label"] = "Ready"
+        changed["theme"] = "light"
+        source.write_text(json.dumps(changed), encoding="utf-8")
+        result = cli("flowchart", source, "--check")
+        assert result.returncode != 0 and "/theme" in result.stderr
 
         bad_svg = copy.deepcopy(rendered)
         path = bad_svg.find(".//*[@data-edge='edge-0']/" + SVG + "path")
@@ -167,7 +173,15 @@ def exercise(config, rendered):
             pass
         else:
             raise AssertionError("oracle accepted a flipped arrow")
-    print("Verified Chinese label/branch edit, mono export, unknown target, missing decision label, and flipped-arrow rejection.")
+        ink = copy.deepcopy(rendered)
+        ink.find(".//*[@data-node='check']/" + SVG + "polygon").set("fill", "#FF0000")
+        try:
+            render_checks(ink, config)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("oracle accepted a colored shape")
+    print("Verified Chinese configuration edits and monochrome export; rejected bad target, missing branches, color themes, colored shapes and flipped arrows.")
 
 
 if __name__ == "__main__":
