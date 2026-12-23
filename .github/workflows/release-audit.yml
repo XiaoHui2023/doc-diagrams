@@ -1,0 +1,44 @@
+name: Verify published offline bundle
+on:
+  push:
+    branches: [release-audit-0.1.2]
+permissions:
+  contents: read
+jobs:
+  asset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download published assets and verify bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/doc-diagrams-audit
+          cd /tmp/doc-diagrams-audit
+          gh release download v0.1.2 --repo XiaoHui2023/doc-diagrams --pattern 'doc-diagrams-0.1.2-ubuntu-x86_64.tar.gz' --pattern 'doc-diagrams-0.1.2-ubuntu-x86_64.tar.gz.sha256'
+          sha256sum -c doc-diagrams-0.1.2-ubuntu-x86_64.tar.gz.sha256
+          printf '%s  %s\n' '33f6a678cad48e463de925dd30bace95ac69b9911c51dcf1831fa5e31fce53b1' 'doc-diagrams-0.1.2-ubuntu-x86_64.tar.gz' | sha256sum --check
+          printf 'Published archive SHA-256: %s\n' '33f6a678cad48e463de925dd30bace95ac69b9911c51dcf1831fa5e31fce53b1'
+          tar -xzf doc-diagrams-0.1.2-ubuntu-x86_64.tar.gz
+          chmod o+w /tmp/doc-diagrams-audit
+      - name: Execute the downloaded bundle without network or system runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/doc-diagrams-audit
+          . /etc/os-release
+          echo "$PRETTY_NAME"
+          test "$(uname -m)" = x86_64
+          install_root="/tmp/doc-diagrams-audit/doc-diagrams-0.1.2-ubuntu-x86_64"
+          sudo unshare --net -- bash -euc '
+            test "$(grep -c : /proc/net/dev)" = 1
+            grep -Eq "^[[:space:]]*lo:" /proc/net/dev
+            printf "network interfaces: lo\n"
+            cd /tmp
+            exec setpriv --reuid=65534 --regid=65534 --clear-groups env -i HOME=/tmp PATH=/empty "$1/bin/doc-diagrams" flowchart "$1/examples/stream-buffer.json" --out /tmp/doc-diagrams-audit/output
+          ' audit "$install_root"
+          cd output
+          printf '%s  %s\n' 'cd52018dcfe60744bf50c89d559a14c5213bfc46f0396e9543e9e7a5a8fcde7b' flowchart.svg '75bb86277c140becfaa022cee5d4ecd816b8c3f2d7179cdb2d3a9b002623a410' flowchart.png | sha256sum --check
+          printf 'Offline generation SHA-256 SVG=%s PNG=%s\n' 'cd52018dcfe60744bf50c89d559a14c5213bfc46f0396e9543e9e7a5a8fcde7b' '75bb86277c140becfaa022cee5d4ecd816b8c3f2d7179cdb2d3a9b002623a410'
