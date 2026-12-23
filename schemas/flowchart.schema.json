@@ -6,7 +6,6 @@
   "required": [
     "version",
     "kind",
-    "title",
     "nodes",
     "edges"
   ],

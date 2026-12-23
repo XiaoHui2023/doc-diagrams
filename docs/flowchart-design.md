@@ -1,10 +1,24 @@
 # 流程图设计与视觉验收
 
-## 原作与迁移
+## 证据与取舍
 
-- **AMD/Xilinx Ethernet Lite Receive Flow Figure 4**：主流程向下，判定用菱形，等待绕回，错误和成功分别离开。用于确定节点形状、主线方向和分支标签的位置。较密流程沿用黑白印刷可辨认的形状与线型。 [原作第 9 页](https://docs.amd.com/api/khub/documents/DXkzlCjy38cxQlZIGf4lDA/content#page=9)
-- **OpenTitan Bootstrap Figure 1**：把初始化和执行过程放在不同视觉区，用相同浅色贯穿步骤，回环从外侧回来。流式缓冲器样例用左右分支表示完成与背压，将超时作为独立的验证结果。 [原作文档](https://opentitan.org/book/sw/device/silicon_creator/rom/doc/bootstrap.html)
-- **参考检索**：实际运行 `npx --yes skills find diagram design visual hierarchy` 与 `npx --yes skills find wavedrom uvm hardware block diagram`。广义查询命中通用图形指南，芯片组合无匹配。布局复用 ELK 的正交路由，形状、文字和颜色按文档的语义控制。 [ELK Layered](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)
+| 依据 | 本工具采用的规则 | 适用边界 |
+| --- | --- | --- |
+| [ISO 5807](https://www.iso.org/standard/11955.html) 与 [ASQ 流程图指南](https://asq.org/quality-resources/flowchart) | 用矩形表示步骤、菱形表示判断、圆角框表示起止、箭头表示流向。判断出口旁写条件。 | ISO 官方页面确认标准范围。具体符号由 ASQ 公开指南交叉核对。本工具未做 ISO 符合性认证。 |
+| [Ware 等，2002](https://doi.org/10.1057/palgrave.ivs.9500013) | 沿箭头检查路径连续性，验收回线、交叉和文字占位。 | 研究测量的是受试者在节点连线图中的路径查找表现。正交路由是本项目的工程选择。 |
+| [WCAG 2.2 对比度](https://www.w3.org/TR/WCAG22/#contrast-minimum) | 借用普通正文 4.5:1 的量化基线。主要文字和最深节点底的配色对比度约 15.9:1。 | 只借用相对亮度计算和门槛，未做完整无障碍合规评估。 |
+| [AMD AXI Ethernet Lite Receive Flow，图 3-6](https://docs.amd.com/r/en-US/axi_ethernetlite/Receive-Flow) 与 [历史原图第 9 页](https://docs.amd.com/api/khub/documents/DXkzlCjy38cxQlZIGf4lDA/content#page=9) | 主流程纵向排列，菱形紧邻条件标注，等待线绕回对应判断点。 | 成熟芯片 IP 手册中的同类收包流程，作为信息结构和排版参考。 |
+| [OpenTitan Bootstrap 图 1](https://opentitan.org/book/sw/device/silicon_creator/rom/doc/bootstrap.html) 与 [官方仓库](https://github.com/lowRISC/opentitan) | 分支文字紧贴路径，回路线从外围返回。配置自动生成的预览沿用这两点。 | OpenTitan 官方仓库在检索时约 3.9k 星。星标衡量项目关注度，单图的受欢迎程度缺少公开统计。 |
+| 本项目用户评审 | 黑白灰阶，图面只保留流程。图内无可见标题、图例或分支文字框。 | 文档可在图外添加图题。SVG 的可选 title 和 subtitle 保留为辅助阅读元数据。 |
+
+## 自动布局如何工作
+
+1. [Ajv](https://ajv.js.org/) 按 JSON Schema 校验字段，项目代码再检查起点、可达性和判断分支等流程语义。
+2. 项目按中英文字符估算文字宽度，确定换行和节点尺寸，并给分支文字留出空间。
+3. [Eclipse ELK Layered](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html) 经由 [elkjs](https://github.com/kieler/elkjs) 处理环路、节点分层、层内排序、节点坐标和正交走线。项目给它设置主方向和各类间距。可显式标记回边让布局优先保持主流程顺序，输出箭头仍使用配置的原始方向。 [算法阶段](https://eclipse.dev/elk/blog/posts/2025/25-08-21-layered.html)
+4. 项目将 ELK 给出的坐标、折点和标签位置绘制成 SVG，负责节点外形、线型、灰阶、文字及箭头贴合实际菱形边界。标签的占位参与布局，SVG 只绘制文字。[resvg-js](https://github.com/thx/resvg-js) 以随包的 Noto Sans CJK SC 光栅化为 2× PNG。
+
+技能和公开案例用于检索、视觉评审与反例设计。实际用 Find Skills 检索了图表设计与视觉层级，也检索了 WaveDrom、UVM 和硬件框图组合。前者找到通用资源，后者没有返回匹配的专门技能。流程图运行时依赖以上开源库和本项目的 SVG 规则。
 
 ## 视觉规则
 
@@ -22,16 +36,16 @@
 
 用一份示例的八个节点、八条连接、五条分支标签驱动两个版本。基线把节点映射到原通用矩形渲染器，保留相同 ID、文字、方向和实质分支。以相同 Noto 字体在 720 px 宽度审查。
 
-| 指标 | 通用基线 | 流程图实现 |
-| --- | --- | --- |
-| 判断菱形 | 0/2 | 2/2，独立检查形状和箭头端点 |
-| 错误路线与重试路线可区分 | 错误与一般数据线共用 | 错误点线和重试长划线，二者带标签及不同颜色 |
-| 720 px 时最小正文/分支文字 | 约 9.8 px | 首版约 11.6 px，提升字级后为 12.4 px |
-| 节点/连接/标签 | 同一输入 8/8/5 | 实际 SVG 核对 8/8/5，箭头终点和路径均校验 |
-| 图面尺寸 | 812 × 880 | 816 × 988，增高为判断形状和标签换行留空间 |
+| 指标 | 通用基线 | 0.1.1 黑白版 | 0.1.2 精简版 |
+| --- | --- | --- | --- |
+| 判断菱形 | 0/2 | 2/2 | 2/2，核对边界和端点 |
+| 720 px 时最小字号 | 约 9.8 px | 12.4 px | 12.8 px，以图宽等比计算 |
+| 节点/连接/标签 | 8/8/5 | 8/8/5 | 8/8/5，核对文字和箭头方向 |
+| 可见标题/图例/标签边框 | — | 有 | 0/0/0 |
+| SVG 图面尺寸 | 812 × 880 | 816 × 988 | 790 × 840 |
 
-首轮调试把通用矩形换成真实菱形，并让箭头接到多边形边界。第二轮以缩小后字级不达标为失败基线，提高分支、细节和图例字号。第三轮按评审要求切换为黑白规格书，利用线型和边框字重保留正常、等待和超时三条路径，同时维持 720 px 处约 12 px 的最低可读字级。物理箭头方向用 SVG 路径端点判定，绘制颜色用实际对象属性判定。
+对这张图先通过菱形和字级修正确保判断点与条件可读，再按评审改为灰阶并简化图面。正常、等待和超时通过实线、长划线、点线与文字共同区分。
 
 ## 复验和渐进披露
 
-使用者先读 README 的三条部署命令。维护者通过配置手册修改字段，调试时阅读本篇并运行 `tests/check_flow.py`。自动检查验证节点、箭头端点、正交路由、标签和 PNG 尺寸。负例包括无效连接目标、缺失判断标签、尝试添加彩色主题、注入彩色对象和直接篡改 SVG 箭头方向。正例将入口文字及分支改为中文、明确选黑白并重生成。后续遇到密集配置，冻结同一份输入和缩放尺度，一轮只修改一个布局或视觉问题，失败时保留上一可读版本。
+使用者先读 README 的部署命令。维护者通过配置手册修改字段，调试时阅读本篇并运行 `tests/check_flow.py`。自动检查核对节点、箭头端点、正交路由、分支文字和 PNG 像素。负例覆盖无效连接目标、缺失判断标签、彩色主题或彩色对象、反向箭头、图面外标题和标签边框。正例覆盖中文标签及省略标题元数据。遇到密集配置时，冻结输入和缩放尺度，分别复验路径追踪、文字与线的间距、裁切和图面高度。

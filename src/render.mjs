@@ -2,7 +2,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 
 const font = 'Noto Sans CJK SC, sans-serif';
 const palette = {
-  text: '#181818', muted: '#414141', rule: '#D0D0D0', line: '#252525', retry: '#474747', error: '#181818',
+  text: '#181818', muted: '#414141', line: '#252525', retry: '#474747', error: '#181818',
   start: ['#FFFFFF', '#343434', '#181818'],
   action: ['#FFFFFF', '#414141', '#181818'],
   decision: ['#F2F2F2', '#343434', '#181818'],
@@ -11,9 +11,9 @@ const palette = {
 };
 
 const roles = {
-  normal: ['line', '', ''],
-  retry: ['retry', '6 4', 'Wait / retry'],
-  error: ['error', '2 3', 'Error']
+  normal: ['line', ''],
+  retry: ['retry', '6 4'],
+  error: ['error', '2 3']
 };
 
 function xml(value) {
@@ -170,29 +170,17 @@ export async function renderFlow(config) {
   );
   const edges = layout.edges.map(edge => drawEdge(config.edges[Number(edge.id.slice(5))], edge, nodes));
   const labels = layout.edges.flatMap(edge => (edge.labels ?? []).map(label =>
-    `<g data-edge-label="${edge.id}"><rect x="${n(label.x)}" y="${n(label.y)}" width="${label.width}" height="${label.height}" rx="5" fill="#FFFFFF" stroke="${palette.rule}"/>${words(labelSizes.get(label.id), label.x + label.width / 2, label.y + 16, { size: 14, color: palette.text, anchor: 'middle' })}</g>`
+    `<g data-edge-label="${edge.id}">${words(labelSizes.get(label.id), label.x + label.width / 2, label.y + 16, { size: 14, color: palette.text, anchor: 'middle' })}</g>`
   ));
   const content = [edges, [...nodes.values()].map(node => shape(node, node)), labels].flat().join('\n');
-  const title = wrap(config.title, 26, 625);
-  const subtitle = wrap(config.subtitle, 14, 623);
-  const headerBottom = 30 + title.length * 31 + subtitle.length * 19;
-  const width = Math.ceil(Math.max(440, layout.width + 50, ...title.map(line => textWidth(line, 26) + 71),
-    ...subtitle.map(line => textWidth(line, 14) + 71)));
-  const height = Math.ceil(headerBottom + layout.height + 37 + ([...markers].some(type => type !== 'normal') ? 36 : 0));
-  const legend = [...markers].filter(type => type !== 'normal').map((type, index) => {
-    const [key, dash, label] = roles[type];
-    const x = 29 + index * 145;
-    const y = height - 28;
-    return `<path d="M${x} ${y - 4}h24" fill="none" stroke="${palette[key]}" stroke-width="2" stroke-dasharray="${dash}"/>${words([label], x + 33, y, { size: 14, color: palette.muted })}`;
-  }).join('');
+  const margin = 12;
+  const width = Math.ceil(layout.width + margin * 2);
+  const height = Math.ceil(layout.height + margin * 2);
+  const title = config.title ?? 'Flowchart';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${font}" role="img" aria-labelledby="figure-title figure-desc">
-<title id="figure-title">${xml(config.title)}</title><desc id="figure-desc">${xml(config.subtitle ?? config.title)}</desc>
+<title id="figure-title">${xml(title)}</title><desc id="figure-desc">${xml(config.subtitle ?? title)}</desc>
 <rect width="100%" height="100%" fill="white"/>
 <defs>${defs.join('')}</defs>
-${words(title, 28, 42, { size: 26, color: palette.text, weight: 700 })}
-${subtitle.length ? words(subtitle, 29, 42 + title.length * 31 - 5, { size: 14, color: palette.muted }) : ''}
-<path d="M28 ${headerBottom + 1}H${width - 28}" stroke="${palette.rule}"/>
-<g data-plot="flow" transform="translate(${n((width - layout.width) / 2)} ${headerBottom + 12})">${content}</g>
-${legend}
+<g data-plot="flow" transform="translate(${margin} ${margin})">${content}</g>
 </svg>\n`;
 }

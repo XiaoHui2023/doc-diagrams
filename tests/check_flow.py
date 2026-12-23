@@ -47,6 +47,7 @@ def crosses(a, b, box, inset=2):
 def render_checks(root, config):
     plot = root.find(".//*[@data-plot='flow']")
     assert plot is not None
+    assert all(text in set(plot.iter(SVG + "text")) for text in root.iter(SVG + "text")), "visible header or legend"
     nodes = {element.get("data-node"): element for element in plot if "data-node" in element.attrib}
     routes = {element.get("data-edge"): element for element in plot if "data-edge" in element.attrib}
     labels = {element.get("data-edge-label"): element for element in plot if "data-edge-label" in element.attrib}
@@ -77,9 +78,13 @@ def render_checks(root, config):
     assert low * 720 / int(root.get("width")) >= 12, "plot labels at 720px"
     label_boxes = {}
     for edge_id, label in labels.items():
-        r = label.find(SVG + "rect")
-        x, y, w, h = [float(r.get(k)) for k in ("x", "y", "width", "height")]
-        label_boxes[edge_id] = x, y, x + w, y + h
+        assert len(label) == 1 and label[0].tag == SVG + "text", "edge labels must be plain text"
+        text = label[0]
+        size = float(text.get("font-size"))
+        x, y = float(text.get("x")), float(text.get("y"))
+        lines = [span.text or "" for span in text]
+        width = max(sum(1 if ord(c) > 127 else 0.62 for c in line) for line in lines) * size
+        label_boxes[edge_id] = x - width / 2, y - size * .8, x + width / 2, y + size * .25 + (size + 5) * (len(lines) - 1)
 
     for i, edge in enumerate(config["edges"]):
         id_ = f"edge-{i}"
@@ -139,6 +144,8 @@ def exercise(config, rendered):
         out = root / "images"
         changed = copy.deepcopy(config)
         changed["theme"] = "mono"
+        changed.pop("title", None)
+        changed.pop("subtitle", None)
         changed["nodes"][0]["label"] = "开始事务"
         changed["edges"][2]["label"] = "允许握手"
         source.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
@@ -181,6 +188,22 @@ def exercise(config, rendered):
             pass
         else:
             raise AssertionError("oracle accepted a colored shape")
+        decoration = copy.deepcopy(rendered)
+        ET.SubElement(decoration, SVG + "text").text = "Unwanted title"
+        try:
+            render_checks(decoration, config)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("oracle accepted a visible heading outside the chart")
+        bordered = copy.deepcopy(rendered)
+        ET.SubElement(bordered.find(".//*[@data-edge-label]"), SVG + "rect")
+        try:
+            render_checks(bordered, config)
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError("oracle accepted a label frame")
     print("Verified Chinese configuration edits and monochrome export; rejected bad target, missing branches, color themes, colored shapes and flipped arrows.")
 
 
