@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "title": "Stream buffer · Output transaction",
+  "subtitle": "A ready/valid transfer completes at the rising edge; persistent backpressure can time out.",
+  "theme": "light",
+  "direction": "down",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Start output transfer"
+    },
+    {
+      "id": "present",
+      "type": "action",
+      "label": "Present the queued word",
+      "detail": "Assert valid; hold data"
+    },
+    {
+      "id": "check",
+      "type": "decision",
+      "label": "Ready at clock edge?"
+    },
+    {
+      "id": "timeout",
+      "type": "decision",
+      "label": "Wait limit reached?"
+    },
+    {
+      "id": "retry",
+      "type": "action",
+      "label": "Wait one cycle",
+      "detail": "Hold valid and data"
+    },
+    {
+      "id": "pop",
+      "type": "action",
+      "label": "Consume the word",
+      "detail": "Advance only on valid && ready"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "Transfer completed"
+    },
+    {
+      "id": "fault",
+      "type": "error",
+      "label": "Backpressure timeout",
+      "detail": "Report and end transaction"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "present"
+    },
+    {
+      "from": "present",
+      "to": "check"
+    },
+    {
+      "from": "check",
+      "to": "pop",
+      "label": "Ready"
+    },
+    {
+      "from": "check",
+      "to": "timeout",
+      "label": "Not ready"
+    },
+    {
+      "from": "timeout",
+      "to": "retry",
+      "label": "Within limit"
+    },
+    {
+      "from": "timeout",
+      "to": "fault",
+      "label": "Limit reached",
+      "type": "error"
+    },
+    {
+      "from": "retry",
+      "to": "check",
+      "label": "Next edge",
+      "type": "retry",
+      "returnRoute": true
+    },
+    {
+      "from": "pop",
+      "to": "done"
+    }
+  ]
+}

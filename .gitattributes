@@ -1,0 +1,3 @@
+* text=auto eol=lf
+*.otf -text
+fonts/OFL-Noto-CJK.txt -text whitespace=cr-at-eol

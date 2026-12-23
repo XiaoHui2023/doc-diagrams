@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "validator_id": "doc-diagrams-flowchart-release-v2",
+  "required_skills_manifest": ".cursor/skills/project-required-skills.json",
+  "delivery_command_windows": [
+    "python",
+    "-B",
+    "scripts/verify_release.py",
+    "--managed"
+  ],
+  "delivery_command": [
+    "python3",
+    "-B",
+    "scripts/verify_release.py",
+    "--managed"
+  ],
+  "ready_receipt": "generated/acceptance/delivery-ready.json",
+  "artifact_paths": [
+    "generated/acceptance/release.tar.gz",
+    "generated/acceptance/offline.log",
+    "generated/acceptance/flowchart.svg",
+    "generated/acceptance/flowchart.png"
+  ],
+  "timeout_seconds": 70
+}

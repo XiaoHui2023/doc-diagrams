@@ -1,0 +1,102 @@
+"""Verify the exact release bundle and adapt the result to the host's managed gate."""
+import argparse
+import hashlib
+import importlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import subprocess
+import sys
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[1]
+QUALITY = ROOT / "generated/acceptance"
+POLICY = ROOT / ".codex/quality-gate.json"
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def verify():
+    archive = QUALITY / "release.tar.gz"
+    log = (QUALITY / "offline.log").read_text(encoding="utf-8")
+    archive_sha = digest(archive)
+    for marker in ("network interfaces: lo", "Ubuntu 24.04.5 LTS", "uid: 65534",
+                   "/tmp/output/flowchart.svg", "/tmp/output/flowchart.png", archive_sha):
+        require(marker in log, f"offline evidence missing {marker}")
+    version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    top = f"doc-diagrams-{version}-ubuntu-x86_64"
+    project_files = ["AGENTS.md", "README.md", "package.json", "package-lock.json",
+                     "docs/flowchart-config.md", "docs/flowchart-design.md", "docs/other-modes.md",
+                     "bin/doc-diagrams.mjs", "schemas/flowchart.schema.json", "examples/stream-buffer.json"]
+    for directory, suffix in (("src", ".mjs"), ("fonts", ".otf")):
+        project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / directory).glob("*" + suffix))
+    with tarfile.open(archive, "r:gz") as tar:
+        members = tar.getmembers()
+        for m in members:
+            part = PurePosixPath(m.name)
+            require(part.parts and part.parts[0] == top and ".." not in part.parts and (m.isdir() or m.isfile()),
+                    f"unsafe archive member {m.name}")
+        for local in project_files:
+            entry = tar.getmember(f"{top}/{local}")
+            stream = tar.extractfile(entry)
+            require(stream is not None and hashlib.file_digest(stream, "sha256").hexdigest() == digest(ROOT / local),
+                    f"stale archive content {local}")
+        for name in ("runtime/node", "bin/doc-diagrams", "runtime/LICENSE-Node", "fonts/OFL-Noto-CJK.txt",
+                     "node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node"):
+            require(tar.getmember(f"{top}/{name}").size > 0, f"empty required member {name}")
+        for entry in ("runtime/node", "bin/doc-diagrams"):
+            require(tar.getmember(f"{top}/{entry}").mode & 0o111, f"entry not executable: {entry}")
+        actual_bin = {m.name.split("/")[-1] for m in members
+                      if m.isfile() and m.name.startswith(f"{top}/bin/")}
+        require(actual_bin == {"doc-diagrams", "doc-diagrams.mjs"}, "unexpected published CLI")
+    subprocess.run([sys.executable, "-B", "tests/check_flow.py",
+                    str(QUALITY / "flowchart.svg"), "--exercise"], cwd=ROOT, check=True, timeout=30)
+    print(f"Release archive and offline output match source data ({archive_sha}).")
+
+
+def managed_receipt():
+    keys = ["CODEX_GATE_CHALLENGE", "CODEX_GATE_POLICY_SHA256", "CODEX_GATE_COMMAND_SHA256"]
+    context = {key: os.environ.get(key) for key in keys}
+    require(all(context.values()), "managed gate context is required")
+    control = Path(os.environ["ProgramData"]) / "OpenAI/Codex/control/bootstrap-selection.json"
+    selection = json.loads(control.read_text(encoding="utf-8-sig"))
+    runtime = Path(selection["active_root"]).resolve()
+    require(runtime.is_relative_to(control.parents[1] / "runtime-releases"), "unexpected host runtime root")
+    sys.path.insert(0, str(runtime))
+    host = importlib.import_module("gate_runtime.artifacts")
+    api = importlib.import_module("gate_runtime.policy")
+    policy = json.loads(POLICY.read_text(encoding="utf-8"))
+    require(api.policy_sha256(policy) == context[keys[1]], "policy hash differs")
+    require(api.delivery_command_sha256(policy) == context[keys[2]], "delivery command hash differs")
+    verify()
+    receipt = {
+        "schema_version": 2,
+        "status": "delivery-ready",
+        "artifact_tree": host.artifact_tree(ROOT, policy),
+        "policy_sha256": context[keys[1]],
+        "delivery_command_sha256": context[keys[2]],
+        "validator_id": policy["validator_id"],
+        "challenge": context[keys[0]],
+        "artifact_hashes": host.artifact_hashes(ROOT, policy),
+    }
+    destination = host.receipt_path(ROOT, policy)
+    temporary = destination.with_suffix(".tmp")
+    temporary.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(destination)
+
+
+if __name__ == "__main__":
+    args = argparse.ArgumentParser()
+    args.add_argument("--managed", action="store_true")
+    if args.parse_args().managed:
+        managed_receipt()
+    else:
+        verify()

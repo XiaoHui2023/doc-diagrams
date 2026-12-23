@@ -1,0 +1,17 @@
+{
+  "name": "doc-diagrams",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "doc-diagrams": "bin/doc-diagrams.mjs"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "ajv": "8.20.0",
+    "elkjs": "0.11.0"
+  }
+}

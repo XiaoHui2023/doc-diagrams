@@ -1,0 +1,67 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { loadConfig } from './config.mjs';
+
+const help = 'Usage: doc-diagrams flowchart <flowchart.json> --out <directory> [--format svg|png|both] [--check]';
+
+async function writeImages(output, images) {
+  await mkdir(output, { recursive: true });
+  const pending = [];
+  try {
+    for (const [name, bytes] of images) {
+      const dest = join(output, name);
+      const temp = `${dest}.${randomUUID()}.tmp`;
+      pending.push([temp, dest]);
+      await writeFile(temp, bytes, { flag: 'wx' });
+    }
+    for (const [temp, dest] of pending) await rename(temp, dest);
+  } finally {
+    await Promise.all(pending.map(([temp]) => rm(temp, { force: true })));
+  }
+}
+
+export async function run() {
+  try {
+    const { positionals, values } = parseArgs({
+      options: { out: { type: 'string' }, format: { type: 'string', default: 'both' }, check: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+      allowPositionals: true
+    });
+    if (values.help) {
+      console.log(help);
+      return;
+    }
+    const [mode, file, ...extra] = positionals;
+    if (mode !== 'flowchart' || !file || extra.length) throw new Error(help);
+    if (!['svg', 'png', 'both'].includes(values.format)) throw new Error('--format must be svg, png, or both');
+    if (!values.check && !values.out) throw new Error('--out <directory> is required when rendering');
+    const config = await loadConfig(file);
+    if (values.check) {
+      console.log(`Valid: ${file}`);
+      return;
+    }
+
+    const { renderFlow } = await import('./render.mjs');
+    const svg = await renderFlow(config);
+    const images = [];
+    if (values.format !== 'png') images.push(['flowchart.svg', svg]);
+    if (values.format !== 'svg') {
+      const { Resvg } = await import('@resvg/resvg-js');
+      const fontDirs = [fileURLToPath(new URL('../fonts/', import.meta.url))];
+      const png = new Resvg(svg, {
+        fitTo: { mode: 'zoom', value: 2 },
+        font: { fontDirs, loadSystemFonts: false, defaultFontFamily: 'Noto Sans CJK SC', sansSerifFamily: 'Noto Sans CJK SC' },
+        logLevel: 'off'
+      }).render().asPng();
+      images.push(['flowchart.png', png]);
+    }
+    const output = resolve(values.out);
+    await writeImages(output, images);
+    for (const [name] of images) console.log(join(output, name));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Documentation flow chart v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "kind",
+    "title",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "kind": {
+      "const": "flowchart"
+    },
+    "title": {
+      "$ref": "#/definitions/line"
+    },
+    "subtitle": {
+      "$ref": "#/definitions/line"
+    },
+    "direction": {
+      "enum": [
+        "down",
+        "right"
+      ]
+    },
+    "theme": {
+      "enum": [
+        "light",
+        "mono"
+      ]
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 56,
+      "items": {
+        "$ref": "#/definitions/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 135,
+      "items": {
+        "$ref": "#/definitions/edge"
+      }
+    }
+  },
+  "definitions": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "line": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 110,
+      "pattern": "^[^\\u0000-\\u001F\\u007F]+$"
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "type": {
+          "enum": [
+            "start",
+            "action",
+            "decision",
+            "success",
+            "error"
+          ]
+        },
+        "label": {
+          "$ref": "#/definitions/line"
+        },
+        "detail": {
+          "$ref": "#/definitions/line"
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/definitions/id"
+        },
+        "to": {
+          "$ref": "#/definitions/id"
+        },
+        "label": {
+          "$ref": "#/definitions/line"
+        },
+        "type": {
+          "enum": [
+            "normal",
+            "retry",
+            "error"
+          ]
+        },
+        "returnRoute": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}
