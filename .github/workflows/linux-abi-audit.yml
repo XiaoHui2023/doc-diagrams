@@ -34,7 +34,7 @@ jobs:
           sha256sum -c 'doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz.sha256'
           tar -xzf 'doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz' -C extracted
           docker pull "$ROOTFS_IMAGE"
-          docker image inspect "$ROOTFS_IMAGE" --format '{{.Id}} {{join .RepoDigests " "}}'
+          docker image inspect "$ROOTFS_IMAGE" --format '{{.Id}} {{json .RepoDigests}}'
       - name: Run the archive without a network or system runtime
         shell: bash
         env:
