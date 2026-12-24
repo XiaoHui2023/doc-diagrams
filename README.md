@@ -6,11 +6,12 @@
 
 ## Linux 离线使用
 
-从 Release 选择与你的 x86_64 Linux 系统匹配的包。Ubuntu、Debian 和 AlmaLinux 使用 `linux-x86_64-glibc`，Alpine 使用 `linux-x86_64-musl`。包内包含 Node.js、渲染模块和字体。运行过程无需网络、npm、浏览器或 Docker。系统需要标准 shell 和相应的 libc、C++ 运行库，详情见[离线验收](docs/offline-validation.md)。
+从 Release 下载唯一的 Linux x86_64 离线包和对应的 SHA-256 文件。同一归档适用于实测的 Ubuntu、Debian、AlmaLinux 和 Alpine，启动脚本自动选择兼容的内置运行时。包内包含 Node.js、渲染模块和字体。运行过程无需网络、npm、浏览器或 Docker。系统需要标准 shell 和相应的 libc、C++ 运行库，详情见[离线验收](docs/offline-validation.md)。
 
 ```sh
-tar -xzf doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz
-cd doc-diagrams-0.2.0-linux-x86_64-glibc
+sha256sum -c doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256
+tar -xzf doc-diagrams-0.2.0-linux-x86_64.tar.gz
+cd doc-diagrams-0.2.0-linux-x86_64
 bin/doc-diagrams flowchart examples/stream-buffer.json --out diagrams
 ```
 
@@ -30,15 +31,13 @@ python tests/check_flow.py diagrams/flowchart.svg --exercise
 
 ## 重建离线包
 
-在 Linux x86_64 下提供 Node.js 22.17.0 的官方 Linux x64 二进制压缩包：
+在基于 glibc 的 Linux x86_64 构建机上提供 Node.js 22.17.0 的两个上游运行时归档：
 
 ```sh
-bash scripts/package-linux.sh /path/to/node-v22.17.0-linux-x64.tar.xz ./dist
+bash scripts/package-linux.sh /path/to/node-v22.17.0-linux-x64.tar.xz /path/to/node-v22.17.0-linux-x64-musl.tar.xz ./dist
 ```
 
-脚本接受官方的 `.tar.xz` 或 `.tar.gz`，也接受从官方 `.tar.xz` 解出的原始 `.tar`，并校验摘要。构建时需要 tar、gzip 和 sha256sum；输入为 `.tar.xz` 时还需 xz。构建可从 npm 按锁文件获取依赖，也可用第三个参数指定具备相同 package-lock.json 的预下载 Linux 依赖目录。测试过程见 [离线验收](docs/offline-validation.md)。分发的归档保留 Node.js、Noto CJK 与渲染库随附的许可证。
-
-在 musl 环境中，用 `bash scripts/package-linux.sh --libc=musl /path/to/node-v22.17.0-linux-x64-musl.tar.xz ./dist` 构建 Alpine 包。脚本核对 Node.js musl 归档的固定摘要，并安装对应的 resvg 二进制。
+脚本校验两个运行时的固定摘要。GNU 归档还接受官方 `.tar.gz` 或从官方 `.tar.xz` 解出的原始 `.tar`。构建需要 GNU tar、gzip、xz 和 sha256sum。依赖按锁文件获取，也可用第四个参数指定锁文件一致且含两个 Linux x64 原生渲染模块的预下载目录。正式产物只有一个归档及其 SHA-256 文件。分发的归档保留 Node.js、Noto CJK 与渲染库随附的许可证。
 
 - [Node.js 官方二进制和摘要](https://nodejs.org/download/release/v22.17.0/)
 - [Node.js 项目的 musl 构建及摘要](https://unofficial-builds.nodejs.org/download/release/v22.17.0/)

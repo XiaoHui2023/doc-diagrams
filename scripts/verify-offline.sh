@@ -33,7 +33,6 @@ unshare --net -- /bin/bash -euc '
     export PATH=/nonexistent
     tool=\"/check/\$BUNDLE/bin/doc-diagrams\"
     sample=\"/check/\$BUNDLE/examples/stream-buffer.json\"
-    \"/check/\$BUNDLE/runtime/node\" --version
     \"\$tool\" flowchart \"\$sample\" --check
     \"\$tool\" flowchart \"\$sample\" --out /tmp/output
     for example in handshake dense-io complex-transaction complex-long-labels; do

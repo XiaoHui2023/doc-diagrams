@@ -32,10 +32,10 @@ def verify():
                    "/tmp/output/flowchart.svg", "/tmp/output/flowchart.png", archive_sha):
         require(marker in log, f"offline evidence missing {marker}")
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
-    top = f"doc-diagrams-{version}-linux-x86_64-glibc"
+    top = f"doc-diagrams-{version}-linux-x86_64"
     project_files = ["AGENTS.md", "README.md", "package.json", "package-lock.json",
                      "docs/flowchart-config.md", "docs/flowchart-design.md", "docs/offline-validation.md", "docs/other-modes.md",
-                     "bin/doc-diagrams.mjs", "schemas/flowchart.schema.json"]
+                     "bin/doc-diagrams", "bin/doc-diagrams.mjs", "schemas/flowchart.schema.json"]
     project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / "examples").glob("*.json"))
     for directory, suffix in (("src", ".mjs"), ("fonts", ".otf")):
         project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / directory).glob("*" + suffix))
@@ -48,12 +48,17 @@ def verify():
         for local in project_files:
             entry = tar.getmember(f"{top}/{local}")
             stream = tar.extractfile(entry)
-            require(stream is not None and hashlib.file_digest(stream, "sha256").hexdigest() == digest(ROOT / local),
+            source = (ROOT / local).read_bytes()
+            if local == "bin/doc-diagrams":
+                source = source.replace(b"\r\n", b"\n")
+            require(stream is not None and hashlib.file_digest(stream, "sha256").hexdigest() == hashlib.sha256(source).hexdigest(),
                     f"stale archive content {local}")
-        for name in ("runtime/node", "bin/doc-diagrams", "runtime/LICENSE-Node", "fonts/OFL-Noto-CJK.txt",
-                     "node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node"):
+        runtimes = ("runtime/node-gnu", "runtime/node-musl")
+        for name in (*runtimes, "bin/doc-diagrams", "runtime/LICENSE-Node-gnu", "runtime/LICENSE-Node-musl",
+                     "fonts/OFL-Noto-CJK.txt", "node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node",
+                     "node_modules/@resvg/resvg-js-linux-x64-musl/resvgjs.linux-x64-musl.node"):
             require(tar.getmember(f"{top}/{name}").size > 0, f"empty required member {name}")
-        for entry in ("runtime/node", "bin/doc-diagrams"):
+        for entry in (*runtimes, "bin/doc-diagrams"):
             require(tar.getmember(f"{top}/{entry}").mode & 0o111, f"entry not executable: {entry}")
         actual_bin = {m.name.split("/")[-1] for m in members
                       if m.isfile() and m.name.startswith(f"{top}/bin/")}
