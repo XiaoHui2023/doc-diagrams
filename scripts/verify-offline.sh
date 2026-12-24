@@ -11,6 +11,10 @@ printf '%s  %s\n' "$2" "$base" | sha256sum --check --status
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 tar -xf "$base" -C "$stage"
+if [[ ! -c "$stage/dev/null" ]]; then
+  install -d -m 755 "$stage/dev"
+  mknod -m 666 "$stage/dev/null" c 1 3
+fi
 install -d -m 755 "$stage/check"
 tar -xzf "$release" -C "$stage/check"
 bundle=$(basename -- "$release" .tar.gz)
@@ -33,7 +37,6 @@ unshare --net -- /bin/bash -euc '
     export PATH=/nonexistent
     tool=\"/check/\$BUNDLE/bin/doc-diagrams\"
     sample=\"/check/\$BUNDLE/examples/stream-buffer.json\"
-    \"/check/\$BUNDLE/runtime/node\" --version
     \"\$tool\" flowchart \"\$sample\" --check
     \"\$tool\" flowchart \"\$sample\" --out /tmp/output
     for example in handshake dense-io complex-transaction complex-long-labels; do
