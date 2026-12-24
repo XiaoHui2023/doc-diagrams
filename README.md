@@ -12,7 +12,7 @@ cd doc-diagrams-*-ubuntu-x86_64
 bin/doc-diagrams flowchart examples/stream-buffer.json --out diagrams
 ```
 
-`diagrams/flowchart.svg` 适合矢量文档，`diagrams/flowchart.png` 是 2× PNG。图面使用黑白灰阶，分支条件直接写在线旁，图题可由文档排版提供。SVG 保留文字，使用 Noto Sans CJK SC，查看器可按系统字体回退。想让接收方在没有该字体的环境里保持同样的字形，可使用包生成的 PNG。用 `--check` 只校验配置，用 `--format svg|png|both` 选择输出。
+`diagrams/flowchart.svg` 适合矢量文档，`diagrams/flowchart.png` 是 2× PNG。两种格式均为透明底、黑色实线，分支条件直接写在线旁。SVG 保留文字，使用 Noto Sans CJK SC。想让接收方在没有该字体的环境里保持同样的字形，可使用 PNG。用 `--check` 只校验配置，用 `--format svg|png|both` 选择输出。可从 [固定端口握手](examples/handshake.json) 或 [复杂事务](examples/complex-transaction.json) 示例开始。
 
 [配置手册](docs/flowchart-config.md) · [AI Agent 维护约定](AGENTS.md) · [参考与审美验收](docs/flowchart-design.md) · [其他图种设计](docs/other-modes.md)
 

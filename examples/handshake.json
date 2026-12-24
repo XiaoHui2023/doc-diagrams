@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "theme": "mono",
+  "direction": "down",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "发起读事务"
+    },
+    {
+      "id": "ack",
+      "type": "decision",
+      "label": "握手完成？"
+    },
+    {
+      "id": "wait",
+      "type": "action",
+      "label": "等待下一周期"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "读出数据"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "ack",
+      "toAnchor": "north"
+    },
+    {
+      "from": "ack",
+      "to": "done",
+      "label": "完成",
+      "fromAnchor": "south"
+    },
+    {
+      "from": "ack",
+      "to": "wait",
+      "label": "未完成",
+      "fromAnchor": "east"
+    },
+    {
+      "from": "wait",
+      "to": "ack",
+      "label": "下一周期",
+      "toAnchor": "west",
+      "type": "retry",
+      "returnRoute": true
+    }
+  ]
+}

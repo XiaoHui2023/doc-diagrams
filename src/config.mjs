@@ -16,9 +16,17 @@ function checkReferences(config) {
   const starts = config.nodes.filter(node => node.type === 'start');
   if (starts.length !== 1) throw new Error('/nodes: exactly one start node is required');
   const seenEdges = new Set();
+  const outgoingAnchors = new Set();
   for (const [index, edge] of config.edges.entries()) {
     for (const end of ['from', 'to']) {
       if (!byId.has(edge[end])) throw new Error(`/edges/${index}/${end}: unknown node "${edge[end]}"`);
+    }
+    if (edge.fromAnchor) {
+      const anchor = JSON.stringify([edge.from, edge.fromAnchor]);
+      if (outgoingAnchors.has(anchor)) {
+        throw new Error(`/edges/${index}/fromAnchor: duplicate output anchor "${edge.fromAnchor}" on "${edge.from}"`);
+      }
+      outgoingAnchors.add(anchor);
     }
     const identity = JSON.stringify([edge.from, edge.to, edge.label]);
     if (seenEdges.has(identity)) throw new Error(`/edges/${index}: duplicate connection`);
@@ -79,7 +87,8 @@ export async function loadConfig(file) {
     if (!validate(config)) {
       const messages = validate.errors.map(error => {
         const property = error.params.additionalProperty ?? error.params.missingProperty;
-        return `${error.instancePath || '/'} ${error.message}${property ? ` (${property})` : ''}`;
+        const allowed = error.params.allowedValues?.map(value => JSON.stringify(value)).join(', ');
+        return `${error.instancePath || '/'} ${error.message}${property ? ` (${property})` : ''}${allowed ? ` [${allowed}]` : ''}`;
       });
       throw new Error(messages.join('\n'));
     }

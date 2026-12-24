@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "theme": "mono",
+  "direction": "auto",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "采样请求"
+    },
+    {
+      "id": "capture",
+      "type": "action",
+      "label": "锁存地址与字节使能"
+    },
+    {
+      "id": "mode",
+      "type": "decision",
+      "label": "事务类型？"
+    },
+    {
+      "id": "read",
+      "type": "action",
+      "label": "读取响应通道"
+    },
+    {
+      "id": "write",
+      "type": "action",
+      "label": "等待写响应"
+    },
+    {
+      "id": "atomic",
+      "type": "action",
+      "label": "等待原子操作响应"
+    },
+    {
+      "id": "status",
+      "type": "decision",
+      "label": "响应有效且序号匹配？"
+    },
+    {
+      "id": "timer",
+      "type": "decision",
+      "label": "重试预算耗尽？"
+    },
+    {
+      "id": "wait",
+      "type": "action",
+      "label": "等待下一采样沿"
+    },
+    {
+      "id": "error",
+      "type": "error",
+      "label": "记录错误与请求序号"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "提交验证结果"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "capture"
+    },
+    {
+      "from": "capture",
+      "to": "mode"
+    },
+    {
+      "from": "mode",
+      "to": "read",
+      "label": "读取请求"
+    },
+    {
+      "from": "mode",
+      "to": "write",
+      "label": "写入请求"
+    },
+    {
+      "from": "mode",
+      "to": "atomic",
+      "label": "原子读改写请求"
+    },
+    {
+      "from": "read",
+      "to": "status"
+    },
+    {
+      "from": "write",
+      "to": "status"
+    },
+    {
+      "from": "atomic",
+      "to": "status"
+    },
+    {
+      "from": "status",
+      "to": "done",
+      "label": "有效且匹配"
+    },
+    {
+      "from": "status",
+      "to": "timer",
+      "label": "未完成或序号尚未到达"
+    },
+    {
+      "from": "timer",
+      "to": "error",
+      "label": "超时",
+      "type": "error"
+    },
+    {
+      "from": "timer",
+      "to": "wait",
+      "label": "继续等待"
+    },
+    {
+      "from": "wait",
+      "to": "status",
+      "label": "下一采样沿",
+      "type": "retry",
+      "returnRoute": true
+    }
+  ]
+}

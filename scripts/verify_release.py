@@ -35,7 +35,8 @@ def verify():
     top = f"doc-diagrams-{version}-ubuntu-x86_64"
     project_files = ["AGENTS.md", "README.md", "package.json", "package-lock.json",
                      "docs/flowchart-config.md", "docs/flowchart-design.md", "docs/other-modes.md",
-                     "bin/doc-diagrams.mjs", "schemas/flowchart.schema.json", "examples/stream-buffer.json"]
+                     "bin/doc-diagrams.mjs", "schemas/flowchart.schema.json"]
+    project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / "examples").glob("*.json"))
     for directory, suffix in (("src", ".mjs"), ("fonts", ".otf")):
         project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / directory).glob("*" + suffix))
     with tarfile.open(archive, "r:gz") as tar:

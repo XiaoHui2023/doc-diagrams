@@ -47,6 +47,8 @@ def crosses(a, b, box, inset=2):
 def render_checks(root, config):
     plot = root.find(".//*[@data-plot='flow']")
     assert plot is not None
+    assert all(child.tag in {SVG + name for name in ("title", "desc", "defs", "g")} for child in root), "canvas fill"
+    assert all("stroke-dasharray" not in element.attrib for element in root.iter()), "dashed stroke"
     assert all(text in set(plot.iter(SVG + "text")) for text in root.iter(SVG + "text")), "visible header or legend"
     nodes = {element.get("data-node"): element for element in plot if "data-node" in element.attrib}
     routes = {element.get("data-edge"): element for element in plot if "data-edge" in element.attrib}

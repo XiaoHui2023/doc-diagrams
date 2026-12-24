@@ -24,6 +24,7 @@
     },
     "direction": {
       "enum": [
+        "auto",
         "down",
         "right"
       ]
@@ -114,6 +115,22 @@
         },
         "returnRoute": {
           "type": "boolean"
+        },
+        "fromAnchor": {
+          "enum": [
+            "north",
+            "east",
+            "south",
+            "west"
+          ]
+        },
+        "toAnchor": {
+          "enum": [
+            "north",
+            "east",
+            "south",
+            "west"
+          ]
         }
       }
     }
