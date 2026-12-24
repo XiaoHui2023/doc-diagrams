@@ -1,0 +1,45 @@
+name: Verify published offline bundle
+on:
+  push:
+    branches: [release-audit-0.2.0]
+permissions:
+  contents: read
+jobs:
+  asset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download published assets and verify bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/doc-diagrams-audit
+          cd /tmp/doc-diagrams-audit
+          curl -fsSL --max-time 90 "https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz" -o "doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz"
+          curl -fsSL --max-time 30 "https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz.sha256" -o "doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz.sha256"
+          sha256sum -c doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz.sha256
+          printf '%s  %s\n' '9f12dbbcd023b93a27dad16f94d378e0ba073aa16df0c3d405a50c0b6bdd4bdf' 'doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz' | sha256sum --check
+          printf 'Published archive SHA-256: %s\n' '9f12dbbcd023b93a27dad16f94d378e0ba073aa16df0c3d405a50c0b6bdd4bdf'
+          tar -xzf doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz
+          chmod o+w /tmp/doc-diagrams-audit
+      - name: Execute the downloaded bundle without network or system runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/doc-diagrams-audit
+          . /etc/os-release
+          echo "$PRETTY_NAME"
+          test "$(uname -m)" = x86_64
+          install_root="/tmp/doc-diagrams-audit/doc-diagrams-0.2.0-ubuntu-x86_64"
+          sudo unshare --net -- bash -euc '
+            test "$(grep -c : /proc/net/dev)" = 1
+            grep -Eq "^[[:space:]]*lo:" /proc/net/dev
+            printf "network interfaces: lo\n"
+            cd /tmp
+            exec setpriv --reuid=65534 --regid=65534 --clear-groups env -i HOME=/tmp PATH=/empty "$1/bin/doc-diagrams" flowchart "$1/examples/complex-transaction.json" --out /tmp/doc-diagrams-audit/output
+          ' audit "$install_root"
+          cd output
+          printf '%s  %s\n' '3b52a9ea4e1e509dd81b47fb659e4a2a338b1a81a2041cfad9569d6c05a9de01' flowchart.svg 'c084613923af40f70daeb0c42d44b9fd711e389aa1cada2966cda8e548acc27b' flowchart.png | sha256sum --check
+          printf 'Offline generation SHA-256 SVG=%s PNG=%s\n' '3b52a9ea4e1e509dd81b47fb659e4a2a338b1a81a2041cfad9569d6c05a9de01' 'c084613923af40f70daeb0c42d44b9fd711e389aa1cada2966cda8e548acc27b'
