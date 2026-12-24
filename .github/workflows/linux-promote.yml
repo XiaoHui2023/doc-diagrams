@@ -1,0 +1,23 @@
+name: Promote the verified Linux release artifacts
+on:
+  push:
+    branches: [linux-promote-v020]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download tested Actions artifacts and publish explicit asset set
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download 51489132319 --repo XiaoHui2023/doc-diagrams --name doc-diagrams-linux-glibc --name doc-diagrams-linux-musl --dir tested
+          test "$(gh release view v0.2.0 --repo XiaoHui2023/doc-diagrams --json isDraft --jq .isDraft)" = false
+          (cd 'tested/doc-diagrams-linux-glibc'; sha256sum -c 'doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz.sha256'; printf '%s  %s\n' '21c87bd900bcc3bd97b86018416e421fb0a564d1be5e7618894e02c647a998b8' 'doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz' | sha256sum -c -)
+          (cd 'tested/doc-diagrams-linux-musl'; sha256sum -c 'doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz.sha256'; printf '%s  %s\n' '4586f98e5c68b24c96aade8bc7a8b4094d33525cfeab537f3a6dafa88e366935' 'doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz' | sha256sum -c -)
+          gh release upload v0.2.0 --repo XiaoHui2023/doc-diagrams 'tested/doc-diagrams-linux-glibc/doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz' 'tested/doc-diagrams-linux-glibc/doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz.sha256' 'tested/doc-diagrams-linux-musl/doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz' 'tested/doc-diagrams-linux-musl/doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz.sha256'
