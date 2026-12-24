@@ -1,0 +1,26 @@
+name: Stage verified compact archive
+on:
+  push:
+    branches: [linux-compact-promote-v020]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Stage tested bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download 51538992098 --repo XiaoHui2023/doc-diagrams --name doc-diagrams-compact-linux --dir tested
+          cd tested
+          sha256sum -c doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256
+          printf '%s  %s\n' '008c9405d6bef8e56f82530638ae0125717b0cc84ea5ec42eccf2b93e7432a8f' 'doc-diagrams-0.2.0-linux-x86_64.tar.gz' | sha256sum -c -
+          sha256sum doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256
+          mv doc-diagrams-0.2.0-linux-x86_64.tar.gz doc-diagrams-0.2.0-linux-x86_64.tar.gz.next
+          mv doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256 doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256.next
+          gh release upload v0.2.0 --repo XiaoHui2023/doc-diagrams doc-diagrams-0.2.0-linux-x86_64.tar.gz.next doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256.next
