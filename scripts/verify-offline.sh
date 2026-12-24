@@ -11,6 +11,10 @@ printf '%s  %s\n' "$2" "$base" | sha256sum --check --status
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 tar -xf "$base" -C "$stage"
+if [[ ! -c "$stage/dev/null" ]]; then
+  install -d -m 755 "$stage/dev"
+  mknod -m 666 "$stage/dev/null" c 1 3
+fi
 install -d -m 755 "$stage/check"
 tar -xzf "$release" -C "$stage/check"
 bundle=$(basename -- "$release" .tar.gz)
