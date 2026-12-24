@@ -39,7 +39,7 @@ unshare --net -- /bin/bash -euc '
     sample=\"/check/\$BUNDLE/examples/stream-buffer.json\"
     \"\$tool\" flowchart \"\$sample\" --check
     \"\$tool\" flowchart \"\$sample\" --out /tmp/output
-    for example in handshake dense-io complex-transaction complex-long-labels; do
+    for example in handshake dense-io complex-transaction complex-long-labels complex-cjk; do
       \"\$tool\" flowchart \"/check/\$BUNDLE/examples/\$example.json\" --out \"/tmp/\$example\"
       [ -s \"/tmp/\$example/flowchart.svg\" ]
       [ -s \"/tmp/\$example/flowchart.png\" ]
@@ -59,7 +59,7 @@ unshare --net -- /bin/bash -euc '
 ' > "$evidence/offline.log" 2>&1 || { cat "$evidence/offline.log"; exit 1; }
 mkdir -p -- "$evidence/offline-images"
 cp -- "$stage"/tmp/output/flowchart.{svg,png} "$evidence/offline-images/"
-for example in handshake dense-io complex-transaction complex-long-labels; do
+for example in handshake dense-io complex-transaction complex-long-labels complex-cjk; do
   install -d -- "$evidence/$example"
   cp -- "$stage/tmp/$example"/flowchart.{svg,png} "$evidence/$example/"
 done

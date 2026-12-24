@@ -1,0 +1,219 @@
+{
+  "version": 1,
+  "kind": "flowchart",
+  "direction": "auto",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "驗證流程與𠮷",
+      "detail": "暫存器與𩵋、䶮、龘"
+    },
+    {
+      "id": "sample",
+      "type": "action",
+      "label": "暫存繁體地址𣎴",
+      "detail": "讀寫、傳輸、錯誤處理"
+    },
+    {
+      "id": "kind",
+      "type": "decision",
+      "label": "回應𡃁有效？"
+    },
+    {
+      "id": "read",
+      "type": "action",
+      "label": "发出读请求"
+    },
+    {
+      "id": "write",
+      "type": "action",
+      "label": "发出写请求"
+    },
+    {
+      "id": "atomic",
+      "type": "action",
+      "label": "发出原子读改写请求"
+    },
+    {
+      "id": "response",
+      "type": "decision",
+      "label": "响应有效且序号匹配？"
+    },
+    {
+      "id": "decode",
+      "type": "action",
+      "label": "提取响应和错误码"
+    },
+    {
+      "id": "wait_limit",
+      "type": "decision",
+      "label": "等待周期是否达到上限？"
+    },
+    {
+      "id": "wait",
+      "type": "action",
+      "label": "等待下一采样沿"
+    },
+    {
+      "id": "timeout",
+      "type": "error",
+      "label": "记录响应超时"
+    },
+    {
+      "id": "compare",
+      "type": "decision",
+      "label": "响应与参考模型匹配？"
+    },
+    {
+      "id": "record",
+      "type": "action",
+      "label": "提交结果并更新覆盖率"
+    },
+    {
+      "id": "retry_limit",
+      "type": "decision",
+      "label": "是否允许再采样一次？"
+    },
+    {
+      "id": "resample",
+      "type": "action",
+      "label": "重新采样参考模型"
+    },
+    {
+      "id": "mismatch",
+      "type": "error",
+      "label": "记录响应失配"
+    },
+    {
+      "id": "commit",
+      "type": "decision",
+      "label": "普通事务还是原子事务？"
+    },
+    {
+      "id": "mark_atomic",
+      "type": "action",
+      "label": "核对原子提交顺序"
+    },
+    {
+      "id": "pass",
+      "type": "success",
+      "label": "结束本次验证"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "sample"
+    },
+    {
+      "from": "sample",
+      "to": "kind"
+    },
+    {
+      "from": "kind",
+      "to": "read",
+      "label": "讀取𩵋"
+    },
+    {
+      "from": "kind",
+      "to": "write",
+      "label": "写入事务"
+    },
+    {
+      "from": "kind",
+      "to": "atomic",
+      "label": "原子读改写"
+    },
+    {
+      "from": "read",
+      "to": "response"
+    },
+    {
+      "from": "write",
+      "to": "response"
+    },
+    {
+      "from": "atomic",
+      "to": "response"
+    },
+    {
+      "from": "response",
+      "to": "decode",
+      "label": "有效且匹配"
+    },
+    {
+      "from": "response",
+      "to": "wait_limit",
+      "label": "无有效响应"
+    },
+    {
+      "from": "wait_limit",
+      "to": "wait",
+      "label": "仍可等待"
+    },
+    {
+      "from": "wait_limit",
+      "to": "timeout",
+      "label": "达到上限",
+      "type": "error"
+    },
+    {
+      "from": "wait",
+      "to": "response",
+      "label": "下一采样沿",
+      "type": "retry",
+      "returnRoute": true
+    },
+    {
+      "from": "decode",
+      "to": "compare"
+    },
+    {
+      "from": "compare",
+      "to": "record",
+      "label": "匹配"
+    },
+    {
+      "from": "compare",
+      "to": "retry_limit",
+      "label": "不匹配"
+    },
+    {
+      "from": "retry_limit",
+      "to": "resample",
+      "label": "允许再采样"
+    },
+    {
+      "from": "retry_limit",
+      "to": "mismatch",
+      "label": "已用完",
+      "type": "error"
+    },
+    {
+      "from": "resample",
+      "to": "compare",
+      "label": "重新比较",
+      "type": "retry",
+      "returnRoute": true
+    },
+    {
+      "from": "record",
+      "to": "commit"
+    },
+    {
+      "from": "commit",
+      "to": "pass",
+      "label": "普通事务"
+    },
+    {
+      "from": "commit",
+      "to": "mark_atomic",
+      "label": "原子事务"
+    },
+    {
+      "from": "mark_atomic",
+      "to": "pass"
+    }
+  ]
+}

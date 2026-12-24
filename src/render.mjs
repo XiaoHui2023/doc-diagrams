@@ -1,6 +1,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 
 const font = 'Noto Sans CJK SC, sans-serif';
+const rasterFont = 'Noto Sans SC, Noto Sans CJK SC, sans-serif';
 const ink = '#000000';
 const margin = 12;
 const chineseWords = new Intl.Segmenter('zh', { granularity: 'word' });
@@ -68,9 +69,22 @@ function wrap(value, size, limit) {
   return lines;
 }
 
-function words(lines, x, y, style) {
+function rasterLine(line, fallback) {
+  const runs = [];
+  for (const char of line) {
+    const supplemental = fallback.has(char.codePointAt(0));
+    const last = runs.at(-1);
+    if (last?.supplemental === supplemental) last.text += char;
+    else runs.push({ supplemental, text: char });
+  }
+  return runs.map(({ supplemental, text }) => supplemental
+    ? `<tspan font-family="Noto Sans CJK SC">${xml(text)}</tspan>`
+    : xml(text)).join('');
+}
+
+function words(lines, x, y, style, fallback) {
   const { size, leading = size + 5, color, weight = 400, anchor = 'start' } = style;
-  return `<text x="${n(x)}" y="${n(y)}" fill="${color}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${lines.map((line, index) => `<tspan x="${n(x)}" dy="${index ? leading : 0}">${xml(line)}</tspan>`).join('')}</text>`;
+  return `<text x="${n(x)}" y="${n(y)}" fill="${color}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${lines.map((line, index) => `<tspan x="${n(x)}" dy="${index ? leading : 0}">${fallback ? rasterLine(line, fallback) : xml(line)}</tspan>`).join('')}</text>`;
 }
 
 function measure(node, compact = false) {
@@ -87,14 +101,14 @@ function measure(node, compact = false) {
   };
 }
 
-function shape(node, positioned) {
+function shape(node, positioned, fallback) {
   const type = node.type;
   const { width, height, inkHeight, primary, secondary } = positioned;
   const shape = type === 'decision'
     ? `<polygon points="${width / 2},0 ${width},${height / 2} ${width / 2},${height} 0,${height / 2}" fill="none" stroke="${ink}" stroke-width="1.5"/>`
     : `<rect width="${width}" height="${height}" rx="${type === 'action' ? 8 : Math.min(height / 2, 23)}" fill="none" stroke="${ink}" stroke-width="1.5"/>`;
   const y = (height - inkHeight) / 2 + 16;
-  return `<g data-node="${xml(node.id)}" data-type="${type}" transform="translate(${n(positioned.x)} ${n(positioned.y)})">${shape}${words(primary, width / 2, y, { size: 16, color: ink, weight: 700, anchor: 'middle' })}${secondary.length ? words(secondary, width / 2, y + 21 * primary.length, { size: 14, color: ink, anchor: 'middle' }) : ''}</g>`;
+  return `<g data-node="${xml(node.id)}" data-type="${type}" transform="translate(${n(positioned.x)} ${n(positioned.y)})">${shape}${words(primary, width / 2, y, { size: 16, color: ink, weight: 700, anchor: 'middle' }, fallback)}${secondary.length ? words(secondary, width / 2, y + 21 * primary.length, { size: 14, color: ink, anchor: 'middle' }, fallback) : ''}</g>`;
 }
 
 function onDiamond(point, rect) {
@@ -329,7 +343,7 @@ function drawEdge(semantic, actual, nodes, feedback) {
   return `<g data-edge="${actual.id}" data-from="${xml(from)}" data-to="${xml(to)}" data-type="${type}">${paths.join('')}</g>`;
 }
 
-export async function renderFlow(config) {
+export async function renderFlow(config, fallback) {
   const { layout, labelSizes, feedback, direction, dimensions } = await chooseLayout(config);
   const nodesById = new Map(config.nodes.map(node => [node.id, node]));
   const nodes = new Map(layout.children.map(node => [node.id, {
@@ -337,16 +351,19 @@ export async function renderFlow(config) {
   }]));
   const arrow = `<marker id="arrow" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="9" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 4L0 8Z" fill="${ink}"/></marker>`;
   const edges = layout.edges.map(edge => drawEdge(config.edges[Number(edge.id.slice(5))], edge, nodes, feedback));
-  const labels = layout.edges.flatMap(edge => (edge.labels ?? []).map(label =>
-    `<g data-edge-label="${edge.id}">${words(labelSizes.get(label.id), label.x + label.width / 2, label.y + 16, { size: 14, color: ink, anchor: 'middle' })}</g>`
-  ));
-  const content = [edges, [...nodes.values()].map(node => shape(node, node)), labels].flat().join('\n');
   const width = Math.ceil(layout.width + margin * 2);
   const height = Math.ceil(layout.height + margin * 2);
   const title = config.title ?? 'Flowchart';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${font}" role="img" aria-labelledby="figure-title figure-desc">
+  function svg(family, supplemental) {
+    const labels = layout.edges.flatMap(edge => (edge.labels ?? []).map(label =>
+      `<g data-edge-label="${edge.id}">${words(labelSizes.get(label.id), label.x + label.width / 2, label.y + 16, { size: 14, color: ink, anchor: 'middle' }, supplemental)}</g>`
+    ));
+    const content = [edges, [...nodes.values()].map(node => shape(node, node, supplemental)), labels].flat().join('\n');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${family}" role="img" aria-labelledby="figure-title figure-desc">
 <title id="figure-title">${xml(title)}</title><desc id="figure-desc">${xml(config.subtitle ?? title)}</desc>
 <defs>${arrow}</defs>
 <g data-plot="flow" data-direction="${direction}" transform="translate(${margin} ${margin})">${content}</g>
 </svg>\n`;
+  }
+  return { svg: svg(font), raster: fallback ? svg(rasterFont, fallback) : undefined };
 }

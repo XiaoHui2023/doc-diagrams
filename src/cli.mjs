@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -44,13 +44,15 @@ export async function run() {
     }
 
     const { renderFlow } = await import('./render.mjs');
-    const svg = await renderFlow(config);
+    const metadata = values.format === 'svg' ? undefined
+      : JSON.parse(await readFile(new URL('../fonts/coverage.json', import.meta.url), 'utf8'));
+    const { svg, raster } = await renderFlow(config, metadata && new Set(metadata.supplemental));
     const images = [];
     if (values.format !== 'png') images.push(['flowchart.svg', svg]);
     if (values.format !== 'svg') {
       const { Resvg } = await import('@resvg/resvg-js');
       const fontDirs = [fileURLToPath(new URL('../fonts/', import.meta.url))];
-      const png = new Resvg(svg, {
+      const png = new Resvg(raster, {
         fitTo: { mode: 'zoom', value: 2 },
         font: { fontDirs, loadSystemFonts: false, defaultFontFamily: 'Noto Sans CJK SC', sansSerifFamily: 'Noto Sans CJK SC' },
         logLevel: 'off'

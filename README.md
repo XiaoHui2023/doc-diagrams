@@ -6,7 +6,7 @@
 
 ## Linux 离线使用
 
-从 Release 下载唯一的 Linux x86_64 离线包和对应的 SHA-256 文件。同一归档适用于实测的 Ubuntu、Debian、AlmaLinux 和 Alpine，启动脚本自动选择兼容的内置运行时。包内包含 Node.js、渲染模块和字体。运行过程无需网络、npm、浏览器或 Docker。系统需要标准 shell 和相应的 libc、C++ 运行库，详情见[离线验收](docs/offline-validation.md)。
+从 Release 下载唯一的 Linux x86_64 离线包。SHA-256 文件可用于校验。包内自带 Node.js、匹配的运行库、布局和渲染依赖，以及常规体与粗体中文字体。运行无需联网、系统 Node.js、npm、浏览器或 Docker。兼容环境和内核范围见[离线验收](docs/offline-validation.md)。
 
 ```sh
 sha256sum -c doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256
@@ -31,14 +31,13 @@ python tests/check_flow.py diagrams/flowchart.svg --exercise
 
 ## 重建离线包
 
-在基于 glibc 的 Linux x86_64 构建机上提供 Node.js 22.17.0 的两个上游运行时归档：
+在基于 glibc 的 Linux x86_64 构建机上提供官方 Node.js 22.17.0 和 Ubuntu Base 24.04.5 amd64 归档：
 
 ```sh
-bash scripts/package-linux.sh /path/to/node-v22.17.0-linux-x64.tar.xz /path/to/node-v22.17.0-linux-x64-musl.tar.xz ./dist
+bash scripts/package-linux.sh /path/to/node-v22.17.0-linux-x64.tar.xz /path/to/ubuntu-base-24.04.5-base-amd64.tar.gz ./dist
 ```
 
-脚本校验两个运行时的固定摘要。GNU 归档还接受官方 `.tar.gz` 或从官方 `.tar.xz` 解出的原始 `.tar`。构建需要 GNU tar、gzip、xz 和 sha256sum。依赖按锁文件获取，也可用第四个参数指定锁文件一致且含两个 Linux x64 原生渲染模块的预下载目录。正式产物只有一个归档及其 SHA-256 文件。分发的归档保留 Node.js、Noto CJK 与渲染库随附的许可证。
+脚本校验两个输入的固定摘要。Node.js 归档也接受官方 `.tar.gz` 或从官方 `.tar.xz` 解出的原始 `.tar`。Linux 构建机需要 GNU tar、gzip、xz、sha256sum 和 strip。依赖按锁文件获取，也可用第四个参数指定锁文件一致且含 Linux x64 GNU 渲染模块的预下载目录。打包只复制 Ubuntu Base 中的运行库文件。 [运行库与字库的对应源码](docs/runtime-sources.md)
 
 - [Node.js 官方二进制和摘要](https://nodejs.org/download/release/v22.17.0/)
-- [Node.js 项目的 musl 构建及摘要](https://unofficial-builds.nodejs.org/download/release/v22.17.0/)
 - [Noto CJK 字体来源](https://github.com/notofonts/noto-cjk/tree/Sans2.004/Sans)

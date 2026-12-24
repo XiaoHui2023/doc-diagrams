@@ -29,13 +29,14 @@ def verify():
     log = (QUALITY / "offline.log").read_text(encoding="utf-8")
     archive_sha = digest(archive)
     for marker in ("network interfaces: lo", "distribution:", "uid: 65534",
-                   "/tmp/output/flowchart.svg", "/tmp/output/flowchart.png", archive_sha):
+                   "/tmp/output/flowchart.svg", "/tmp/output/flowchart.png",
+                   "/tmp/complex-cjk/flowchart.svg", "/tmp/complex-cjk/flowchart.png", archive_sha):
         require(marker in log, f"offline evidence missing {marker}")
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     top = f"doc-diagrams-{version}-linux-x86_64"
     project_files = ["AGENTS.md", "README.md", "package.json", "package-lock.json",
                      "docs/flowchart-config.md", "docs/flowchart-design.md", "docs/offline-validation.md", "docs/other-modes.md",
-                     "bin/doc-diagrams", "bin/doc-diagrams.mjs", "schemas/flowchart.schema.json"]
+                     "bin/doc-diagrams", "bin/doc-diagrams.mjs", "schemas/flowchart.schema.json", "fonts/coverage.json"]
     project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / "examples").glob("*.json"))
     for directory, suffix in (("src", ".mjs"), ("fonts", ".otf")):
         project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / directory).glob("*" + suffix))
@@ -53,13 +54,16 @@ def verify():
                 source = source.replace(b"\r\n", b"\n")
             require(stream is not None and hashlib.file_digest(stream, "sha256").hexdigest() == hashlib.sha256(source).hexdigest(),
                     f"stale archive content {local}")
-        runtimes = ("runtime/node-gnu", "runtime/node-musl")
-        for name in (*runtimes, "bin/doc-diagrams", "runtime/LICENSE-Node-gnu", "runtime/LICENSE-Node-musl",
-                     "fonts/OFL-Noto-CJK.txt", "node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node",
-                     "node_modules/@resvg/resvg-js-linux-x64-musl/resvgjs.linux-x64-musl.node"):
+        executables = ("runtime/node", "runtime/lib/ld-linux-x86-64.so.2", "bin/doc-diagrams")
+        for name in (*executables, "runtime/LICENSE-Node", "runtime/COPYING-glibc", "runtime/COPYING-gcc",
+                     "runtime/lib/libc.so.6", "runtime/lib/libstdc++.so.6", "runtime/lib/libgcc_s.so.1",
+                     "fonts/OFL-Noto-CJK.txt", "node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node"):
             require(tar.getmember(f"{top}/{name}").size > 0, f"empty required member {name}")
-        for entry in (*runtimes, "bin/doc-diagrams"):
+        for entry in executables:
             require(tar.getmember(f"{top}/{entry}").mode & 0o111, f"entry not executable: {entry}")
+        nodes = {m.name for m in members if m.isfile() and m.name.startswith(f"{top}/runtime/node")}
+        require(nodes == {f"{top}/runtime/node"}, "unexpected runtime executables")
+        require(all("/@resvg/resvg-js-linux-x64-musl" not in m.name for m in members), "unexpected musl package")
         actual_bin = {m.name.split("/")[-1] for m in members
                       if m.isfile() and m.name.startswith(f"{top}/bin/")}
         require(actual_bin == {"doc-diagrams", "doc-diagrams.mjs"}, "unexpected published CLI")

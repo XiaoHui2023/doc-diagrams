@@ -7,14 +7,10 @@ case "$0" in
 esac
 location=$(CDPATH='' cd -- "$parent" && pwd)
 
-# A loader or a distribution name alone does not prove that the renderer can load.
-# Probe the same native module the CLI uses, without running the user's command.
-for abi in gnu musl; do
-  node="$location/../runtime/node-$abi"
-  if "$node" -e 'require(process.argv[1])' "$location/../node_modules/@resvg/resvg-js" >/dev/null 2>&1; then
-    exec "$node" "$location/doc-diagrams.mjs" "$@"
-  fi
-done
-
-echo 'doc-diagrams: Cannot start the bundled Linux x86_64 renderer. Check the archive and the host libc and C++ runtime requirements in docs/offline-validation.md.' >&2
-exit 126
+runtime="$location/../runtime"
+loader="$runtime/lib/ld-linux-x86-64.so.2"
+if [ ! -x "$loader" ] || [ ! -x "$runtime/node" ]; then
+  echo 'doc-diagrams: The bundled Linux x86_64 runtime is unavailable. Check the archive and docs/offline-validation.md.' >&2
+  exit 126
+fi
+exec "$loader" --inhibit-cache --library-path "$runtime/lib" "$runtime/node" "$location/doc-diagrams.mjs" "$@"
