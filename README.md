@@ -2,6 +2,8 @@
 
 从结构化配置生成工程文档插图。本版提供独立的 **IO 事务流程图**。DUT 连线、UVM 验证环境和 IO 信号时序分别保留设计文档。
 
+公开下载使用 [v0.2.0](https://github.com/XiaoHui2023/doc-diagrams/releases/tag/v0.2.0)。后续维护沿用这个滚动标签，更新同一发布的离线包和 SHA-256 文件。离线归档的确切构建由提交和 SHA-256 确认。
+
 ## Ubuntu 离线使用
 
 在 Ubuntu 24.04 x86_64 上解压 Release 中的归档并进入解压目录。包内包含执行所需的 Node.js、渲染模块和字体。系统需要标准 shell、glibc 和 C++ 运行库。运行过程无需网络、npm、浏览器或 Docker。

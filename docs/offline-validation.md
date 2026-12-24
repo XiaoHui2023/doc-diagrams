@@ -5,7 +5,7 @@
 可在有 `unshare` 和 `chroot` 的 Linux 验证机上运行：
 
 ```sh
-sudo bash scripts/verify-offline.sh /path/to/ubuntu-base-24.04.5-base-amd64.tar.gz /path/to/doc-diagrams-0.1.3-ubuntu-x86_64.tar.gz ./evidence
+sudo bash scripts/verify-offline.sh /path/to/ubuntu-base-24.04.5-base-amd64.tar.gz /path/to/doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz ./evidence
 python tests/check_flow.py evidence/offline-images/flowchart.svg
 ```
 
