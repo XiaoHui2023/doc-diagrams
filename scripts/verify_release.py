@@ -28,11 +28,11 @@ def verify():
     archive = QUALITY / "release.tar.gz"
     log = (QUALITY / "offline.log").read_text(encoding="utf-8")
     archive_sha = digest(archive)
-    for marker in ("network interfaces: lo", "Ubuntu 24.04.5 LTS", "uid: 65534",
+    for marker in ("network interfaces: lo", "distribution:", "uid: 65534",
                    "/tmp/output/flowchart.svg", "/tmp/output/flowchart.png", archive_sha):
         require(marker in log, f"offline evidence missing {marker}")
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
-    top = f"doc-diagrams-{version}-ubuntu-x86_64"
+    top = f"doc-diagrams-{version}-linux-x86_64-glibc"
     project_files = ["AGENTS.md", "README.md", "package.json", "package-lock.json",
                      "docs/flowchart-config.md", "docs/flowchart-design.md", "docs/other-modes.md",
                      "bin/doc-diagrams.mjs", "schemas/flowchart.schema.json"]
