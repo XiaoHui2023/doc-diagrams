@@ -1,0 +1,96 @@
+name: Compact Linux package public
+on:
+  push:
+    branches: [linux-compact-public-v020]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare the Linux archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release inputs
+          curl -q -fsSL --max-time 90 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-linux-x86_64.tar.gz' -o 'release/doc-diagrams-0.2.0-linux-x86_64.tar.gz'
+          curl -q -fsSL --max-time 30 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256' -o 'release/doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256'
+          printf '%s  %s\n' '008c9405d6bef8e56f82530638ae0125717b0cc84ea5ec42eccf2b93e7432a8f' 'release/doc-diagrams-0.2.0-linux-x86_64.tar.gz' | sha256sum -c -
+          (cd release; sha256sum -c doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256; cat doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256; stat -c %s doc-diagrams-0.2.0-linux-x86_64.tar.gz)
+          test "$(stat -c %s release/doc-diagrams-0.2.0-linux-x86_64.tar.gz)" -le 64000000
+      - name: Bind the archive to its source
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile, subprocess
+          path = Path("release/doc-diagrams-0.2.0-linux-x86_64.tar.gz")
+          top = path.name.removesuffix(".tar.gz")
+          tracked = set(subprocess.check_output(["git", "ls-files"], text=True).splitlines())
+          tracked.add("runtime/SOURCES.md")
+          with tarfile.open(path) as archive:
+              checked = 0
+              for member in archive:
+                  name = member.name.removeprefix(top + "/")
+                  if member.isfile() and name in tracked:
+                      source = "docs/runtime-sources.md" if name == "runtime/SOURCES.md" else name
+                      expected_bytes = subprocess.check_output(["git", "show", f"HEAD:{source}"])
+                      assert archive.extractfile(member).read() == expected_bytes, name
+                      checked += 1
+              assert checked >= 25
+              print(f"Archive/source identity verified for {checked} files")
+          PY
+      - name: Reproduce SVG and PNG offline in four Linux environments
+        shell: bash
+        run: |
+          set -euo pipefail
+          item=doc-diagrams-0.2.0-linux-x86_64
+          tar -xf "release/$item.tar.gz"
+          cat > baseline.sha256 <<'SUMS'
+          624ac918497ff82e0acdd7584e059daf1c434a2fef4a47846dbb328f0d2922de  stream-buffer/flowchart.svg
+          4e652cb60971a3c5625c46087fb23d9d83f9da316b8235a798aab9477fbd7b23  stream-buffer/flowchart.png
+          75b9f92da38b7ba525c7ead253cd5e034cc9ffab429aae81a365252de3ca6f5e  handshake/flowchart.svg
+          7b55642deb6d9cf8eb494741d3dde725d3aa546ef7721bea497de93291d682aa  handshake/flowchart.png
+          fd666e148b5170448b7b8b09831384c812355a479195900d2cf4c03b0fbdc1f4  dense-io/flowchart.svg
+          7202ec1844724c26286de081c7e32bf20eb1e0a8075ec1c80d76b2c2b5ec98dc  dense-io/flowchart.png
+          3b52a9ea4e1e509dd81b47fb659e4a2a338b1a81a2041cfad9569d6c05a9de01  complex-transaction/flowchart.svg
+          c084613923af40f70daeb0c42d44b9fd711e389aa1cada2966cda8e548acc27b  complex-transaction/flowchart.png
+          c29d60523159b2bc314f6242c694982ea962a607be59a184e7fd008fe821dd11  complex-long-labels/flowchart.svg
+          538bed044acdc062c06a21a630512162b23099839c83381a2fce61bd181b76c8  complex-long-labels/flowchart.png
+          4215f599d235126f640c6776be7bd4756818f55ccd8c20121cbf3e0716e074c9  complex-cjk/flowchart.svg
+          038a35ee9335452dccb1bb6ebb9b3f3e2ec8bd4ab73f6c73316b38a699434eb7  complex-cjk/flowchart.png
+          SUMS
+          for image in ubuntu:24.04 debian:12-slim almalinux:8-minimal alpine:3.22; do
+            docker pull "$image"
+            docker image inspect "$image" --format '{{.Id}} {{json .RepoDigests}}'
+            results=$(mktemp -d)
+            chmod 777 "$results"
+            sha256sum "release/$item.tar.gz"
+            docker run --rm --network none --read-only --user 65534:65534 \
+              --mount "type=bind,src=$PWD/$item,dst=/bundle,readonly" \
+              --mount "type=bind,src=$results,dst=/result" --tmpfs /tmp:mode=1777 "$image" /bin/sh -ec '
+                cat /etc/os-release
+                test "$(uname -m)" = x86_64
+                test "$(id -u)" = 65534
+                set -- /sys/class/net/*
+                test "$#" = 1 && test "$1" = /sys/class/net/lo
+                if command -v node || command -v npm; then exit 1; fi
+                printf "network: lo\nuid: 65534\nno system Node.js or npm\n"
+                cd /tmp
+                printf "{}" > invalid.json
+                export HOME=/tmp PATH=/empty
+                for sample in stream-buffer handshake dense-io complex-transaction complex-long-labels complex-cjk; do
+                  /bundle/bin/doc-diagrams flowchart /bundle/examples/$sample.json --out /result/$sample
+                done
+                /bundle/bin/doc-diagrams flowchart /bundle/examples/complex-cjk.json --check
+                if /bundle/bin/doc-diagrams flowchart /tmp/invalid.json --out /result/invalid; then exit 1; fi
+                test ! -e /result/invalid
+              '
+            (cd "$results"; sha256sum --check "$GITHUB_WORKSPACE/baseline.sha256")
+            python3 tests/check_flow.py "$results/stream-buffer/flowchart.svg"
+            echo "COMPACT-LINUX-PASS $image"
+          done
