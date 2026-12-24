@@ -1,7 +1,7 @@
-name: Linux single archive build
+name: Linux single archive audit
 on:
   push:
-    branches: [linux-single-archive-candidate]
+    branches: [linux-single-archive-public-audit]
 permissions:
   contents: read
 jobs:
@@ -17,11 +17,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p inputs release
-          gnu=node-v22.17.0-linux-x64.tar.xz
-          musl=node-v22.17.0-linux-x64-musl.tar.xz
-          curl -fsSL --max-time 100 "https://nodejs.org/dist/v22.17.0/$gnu" -o "inputs/$gnu"
-          curl -fsSL --max-time 100 "https://unofficial-builds.nodejs.org/download/release/v22.17.0/$musl" -o "inputs/$musl"
-          bash scripts/package-linux.sh "inputs/$gnu" "inputs/$musl" release
+          curl -q -fsSL --max-time 100 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-linux-x86_64.tar.gz' -o 'release/doc-diagrams-0.2.0-linux-x86_64.tar.gz'
+          curl -q -fsSL --max-time 100 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256' -o 'release/doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256'
+          (cd release; printf '%s  %s\n' '5f74e1e6e09d83f6436b93c49499ec1c32d4739f5bd5c6b3421bb1c23babbdff' 'doc-diagrams-0.2.0-linux-x86_64.tar.gz' | sha256sum --check)
           cd release
           sha256sum -c doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256
           cat doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256
@@ -105,12 +103,5 @@ jobs:
         with:
           name: Linux-verification
           path: output/*
-          retention-days: 5
-          if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: doc-diagrams-linux
-          path: release/*
-          compression-level: 0
           retention-days: 5
           if-no-files-found: error
