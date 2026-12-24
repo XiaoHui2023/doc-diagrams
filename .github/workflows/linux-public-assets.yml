@@ -1,0 +1,72 @@
+name: Anonymous Linux Release audit
+on:
+  push:
+    branches: [linux-public-assets-v020]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch and verify public assets without GitHub credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release
+          cd release
+          curl -q -fsSL --max-time 90 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz' -o 'doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz'
+          curl -q -fsSL --max-time 90 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz.sha256' -o 'doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz.sha256'
+          sha256sum -c 'doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz.sha256'
+          printf '%s  %s\n' '21c87bd900bcc3bd97b86018416e421fb0a564d1be5e7618894e02c647a998b8' 'doc-diagrams-0.2.0-linux-x86_64-glibc.tar.gz' | sha256sum --check
+          echo 'Public SHA-256 glibc 21c87bd900bcc3bd97b86018416e421fb0a564d1be5e7618894e02c647a998b8'
+          curl -q -fsSL --max-time 90 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz' -o 'doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz'
+          curl -q -fsSL --max-time 90 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz.sha256' -o 'doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz.sha256'
+          sha256sum -c 'doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz.sha256'
+          printf '%s  %s\n' '4586f98e5c68b24c96aade8bc7a8b4094d33525cfeab537f3a6dafa88e366935' 'doc-diagrams-0.2.0-linux-x86_64-musl.tar.gz' | sha256sum --check
+          echo 'Public SHA-256 musl 4586f98e5c68b24c96aade8bc7a8b4094d33525cfeab537f3a6dafa88e366935'
+      - name: Smoke-test freshly built packages across four distributions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for base in ubuntu:24.04 debian:12-slim almalinux:8-minimal alpine:3.22; do
+            docker pull "$base"
+            docker image inspect "$base" --format '{{.Id}} {{json .RepoDigests}}'
+            image=$base
+            abi=glibc
+            if [[ $base = alpine:* ]]; then
+              test_context="$(mktemp -d)"
+              printf '%s\n' 'FROM alpine:3.22' 'RUN apk add --no-cache libstdc++' |
+                docker build --pull=false -f - -t doc-diagrams-alpine-qa "$test_context"
+              image=doc-diagrams-alpine-qa
+              abi=musl
+            fi
+            extract="$(mktemp -d)"
+            results="$(mktemp -d)"
+            chmod 755 "$extract"
+            chmod 777 "$results"
+            item="doc-diagrams-0.2.0-linux-x86_64-$abi"
+            tar -xzf "release/$item.tar.gz" -C "$extract"
+            echo "ISO-SMOKE $base $abi"
+            docker run --rm --network none --read-only --user 65534:65534 \
+              --mount "type=bind,src=$extract/$item,dst=/bundle,readonly" \
+              --mount "type=bind,src=$results,dst=/result" --tmpfs /tmp:mode=1777 "$image" sh -ec '
+              cat /etc/os-release
+              test "$(uname -m)" = x86_64
+              test "$(id -u)" = 65534
+              set -- /sys/class/net/*
+              test "$#" = 1 && test "$1" = /sys/class/net/lo
+              printf "network interfaces: lo\nuid: 65534\n"
+              ! command -v node
+              cd /tmp
+              printf "{}" > bad.json
+              export HOME=/tmp PATH=/empty
+              /bundle/runtime/node --version
+              for sample in stream-buffer handshake dense-io complex-transaction complex-long-labels; do
+                /bundle/bin/doc-diagrams flowchart /bundle/examples/$sample.json --out /result/$sample
+              done
+              if /bundle/bin/doc-diagrams flowchart /tmp/bad.json --out /result/bad; then exit 1; fi
+              test ! -e /result/bad'
+            (cd "$results"; sha256sum */flowchart.svg */flowchart.png)
+            echo "ISO-PASS $base $abi"
+          done
