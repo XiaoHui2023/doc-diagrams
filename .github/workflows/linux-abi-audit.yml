@@ -1,0 +1,69 @@
+name: Linux ABI baseline
+on:
+  push:
+    branches: [linux-abi-audit-v020]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:24.04
+            abi: glibc
+          - image: debian:12-slim
+            abi: glibc
+          - image: almalinux:8-minimal
+            abi: glibc
+          - image: alpine:3.22
+            abi: musl
+    steps:
+      - name: Download public archive and prepare distribution
+        shell: bash
+        env:
+          ROOTFS_IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          mkdir -p extracted output
+          chmod 777 output
+          curl -fsSL --max-time 90 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz' -o 'doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz'
+          curl -fsSL --max-time 25 'https://github.com/XiaoHui2023/doc-diagrams/releases/download/v0.2.0/doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz.sha256' -o 'doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz.sha256'
+          sha256sum -c 'doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz.sha256'
+          tar -xzf 'doc-diagrams-0.2.0-ubuntu-x86_64.tar.gz' -C extracted
+          docker pull "$ROOTFS_IMAGE"
+          docker image inspect "$ROOTFS_IMAGE" --format '{{.Id}} {{join .RepoDigests " "}}'
+      - name: Run the archive without a network or system runtime
+        shell: bash
+        env:
+          ROOTFS_IMAGE: ${{ matrix.image }}
+          EXPECTED_ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --user 65534:65534 \
+            --mount "type=bind,src=$PWD/extracted/doc-diagrams-0.2.0-ubuntu-x86_64,dst=/bundle,readonly" \
+            --mount "type=bind,src=$PWD/output,dst=/result" \
+            --tmpfs /tmp:mode=1777 -e "EXPECTED_ABI=$EXPECTED_ABI" "$ROOTFS_IMAGE" sh -ec '
+            cat /etc/os-release
+            test "$(uname -m)" = x86_64
+            test "$(id -u)" = 65534
+            set -- /sys/class/net/*
+            test "$#" = 1 && test "$1" = /sys/class/net/lo
+            ! command -v node
+            cd /tmp
+            printf "{}" > bad.json
+            export HOME=/tmp PATH=/nonexistent
+            if [ "$EXPECTED_ABI" = musl ]; then
+              if /bundle/runtime/node --version; then exit 1; fi
+              printf "Expected GNU node loader incompatibility on clean musl\n"
+              exit 0
+            fi
+            /bundle/runtime/node --version
+            for sample in handshake complex-transaction complex-long-labels; do
+              /bundle/bin/doc-diagrams flowchart /bundle/examples/$sample.json --out /result/$sample
+            done
+            if /bundle/bin/doc-diagrams flowchart /tmp/bad.json --out /result/bad; then exit 1; fi
+            test ! -e /result/bad'
+          if [ "$EXPECTED_ABI" = glibc ]; then sha256sum output/*/flowchart.svg output/*/flowchart.png; fi
