@@ -1,0 +1,25 @@
+name: Promote verified Linux archive
+on:
+  push:
+    branches: [linux-single-archive-promotion]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Stage tested public Linux archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download 51520556891 --repo XiaoHui2023/doc-diagrams --name doc-diagrams-linux --dir tested
+          cd tested
+          test "$(ls -1 | wc -l)" = 2
+          sha256sum -c doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256
+          printf '%s  %s\n' '5f74e1e6e09d83f6436b93c49499ec1c32d4739f5bd5c6b3421bb1c23babbdff' 'doc-diagrams-0.2.0-linux-x86_64.tar.gz' | sha256sum -c -
+          test "$(gh release view v0.2.0 --repo XiaoHui2023/doc-diagrams --json isDraft --jq .isDraft)" = false
+          gh release upload v0.2.0 --repo XiaoHui2023/doc-diagrams doc-diagrams-0.2.0-linux-x86_64.tar.gz doc-diagrams-0.2.0-linux-x86_64.tar.gz.sha256
