@@ -28,7 +28,19 @@ jobs:
             apk add --no-cache bash coreutils findutils tar xz
             bash scripts/package-linux.sh --libc=musl inputs/node-v22.17.0-linux-x64-musl.tar.xz release
             chmod 644 release/*'
-          (cd release; sha256sum -c ./*.sha256)
+          (cd release; sha256sum -c ./*.sha256; cat ./*.sha256)
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, tarfile
+          paths = set(subprocess.check_output(["git", "ls-files"], text=True).splitlines())
+          for file in sorted(Path("release").glob("*.tar.gz")):
+              with tarfile.open(file) as tar:
+                  tracked = [(m, m.name.split("/", 1)[1]) for m in tar.getmembers()
+                             if m.isfile() and m.name.split("/", 1)[1] in paths]
+                  for member, name in tracked:
+                      assert tar.extractfile(member).read() == subprocess.check_output(["git", "show", f"HEAD:{name}"]), name
+              print(f"Source identity: {file.name}; {len(tracked)} packaged files match checkout")
+          PY
       - name: Smoke-test freshly built packages across four distributions
         shell: bash
         run: |
@@ -76,8 +88,15 @@ jobs:
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: doc-diagrams-linux-bundles
-          path: release/doc-diagrams-*
+          name: doc-diagrams-linux-glibc
+          path: release/doc-diagrams-*-glibc.tar.gz*
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: doc-diagrams-linux-musl
+          path: release/doc-diagrams-*-musl.tar.gz*
           compression-level: 0
           retention-days: 5
           if-no-files-found: error

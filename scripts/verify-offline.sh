@@ -38,12 +38,15 @@ unshare --net -- /bin/bash -euc '
     \"\$tool\" flowchart \"\$sample\" --out /tmp/output
     for example in handshake dense-io complex-transaction complex-long-labels; do
       \"\$tool\" flowchart \"/check/\$BUNDLE/examples/\$example.json\" --out \"/tmp/\$example\"
-      [ -s \"/tmp/\$example/flowchart.svg\" ] && [ -s \"/tmp/\$example/flowchart.png\" ]
+      [ -s \"/tmp/\$example/flowchart.svg\" ]
+      [ -s \"/tmp/\$example/flowchart.png\" ]
     done
     \"\$tool\" flowchart \"\$sample\" --out /tmp/svg-only --format svg
-    [ -s /tmp/svg-only/flowchart.svg ] && [ ! -e /tmp/svg-only/flowchart.png ]
+    [ -s /tmp/svg-only/flowchart.svg ]
+    [ ! -e /tmp/svg-only/flowchart.png ]
     \"\$tool\" flowchart \"\$sample\" --out /tmp/png-only --format png
-    [ -s /tmp/png-only/flowchart.png ] && [ ! -e /tmp/png-only/flowchart.svg ]
+    [ -s /tmp/png-only/flowchart.png ]
+    [ ! -e /tmp/png-only/flowchart.svg ]
     printf \"%s\" \"{}\" > /tmp/bad.json
     if \"\$tool\" flowchart /tmp/bad.json --out /tmp/bad; then exit 1; fi
     [ ! -e /tmp/bad ]
