@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "kind": "dut",
+  "modules": [
+    {
+      "id": "host",
+      "name": "请求发起端"
+    },
+    {
+      "id": "dut",
+      "name": "数据搬运 DUT",
+      "ports": [
+        {
+          "id": "request_in",
+          "direction": "in",
+          "side": "west"
+        },
+        {
+          "id": "data_out",
+          "direction": "out",
+          "side": "east"
+        }
+      ],
+      "modules": [
+        {
+          "id": "ingress",
+          "name": "请求解析"
+        },
+        {
+          "id": "buffer",
+          "name": "数据缓冲"
+        },
+        {
+          "id": "output",
+          "name": "输出格式化"
+        },
+        {
+          "id": "scheduler",
+          "name": "调度控制"
+        }
+      ]
+    },
+    {
+      "id": "sink",
+      "name": "数据接收端"
+    }
+  ],
+  "busTypes": [
+    {
+      "id": "request",
+      "name": "请求总线",
+      "color": "#2563A6"
+    },
+    {
+      "id": "data",
+      "name": "数据总线",
+      "color": "#0B7468"
+    },
+    {
+      "id": "control",
+      "name": "控制总线",
+      "color": "#4B6D23"
+    },
+    {
+      "id": "status",
+      "name": "状态总线",
+      "color": "#A03556"
+    }
+  ],
+  "connections": [
+    {
+      "id": "host_request",
+      "type": "request",
+      "from": "host",
+      "to": "dut:request_in",
+      "role": "main"
+    },
+    {
+      "id": "ingress_request",
+      "type": "request",
+      "from": "dut:request_in",
+      "to": "ingress",
+      "role": "main"
+    },
+    {
+      "id": "buffer_request",
+      "type": "request",
+      "from": "ingress",
+      "to": "buffer",
+      "role": "main"
+    },
+    {
+      "id": "buffer_data",
+      "type": "data",
+      "from": "buffer",
+      "to": "output",
+      "role": "main"
+    },
+    {
+      "id": "output_data",
+      "type": "data",
+      "from": "output",
+      "to": "dut:data_out",
+      "role": "main"
+    },
+    {
+      "id": "sink_data",
+      "type": "data",
+      "from": "dut:data_out",
+      "to": "sink",
+      "role": "main"
+    },
+    {
+      "id": "buffer_control",
+      "type": "control",
+      "from": "scheduler",
+      "to": "buffer"
+    },
+    {
+      "id": "output_status",
+      "type": "status",
+      "from": "output",
+      "to": "scheduler"
+    }
+  ]
+}

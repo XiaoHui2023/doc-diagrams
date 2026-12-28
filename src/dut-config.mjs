@@ -1,0 +1,112 @@
+import { readFile } from 'node:fs/promises';
+import Ajv from 'ajv';
+import { luminance } from './dut-colors.mjs';
+
+const schema = JSON.parse(await readFile(new URL('../schemas/dut.schema.json', import.meta.url), 'utf8'));
+const validate = new Ajv({ allErrors: true }).compile(schema);
+
+function insert(map, id, value, field) {
+  if (map.has(id)) throw new Error(`${field}: duplicate ID "${id}"`);
+  map.set(id, value);
+}
+
+function inside(module, ancestor) {
+  return module.ancestors.includes(ancestor);
+}
+
+function visibleText(value, field) {
+  if (!value.isWellFormed() || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/u.test(value)) {
+    throw new Error(`${field}: contains a character that cannot be written to SVG`);
+  }
+  return value.trim();
+}
+
+function buildModel(config) {
+  const modules = new Map();
+  function readModules(items, field, ancestors = [], folded) {
+    for (const [index, input] of items.entries()) {
+      const location = `${field}/${index}`;
+      if (input.fill && luminance(input.fill) < 0.78) {
+        throw new Error(`${location}/fill: expected a light group fill (relative luminance at least 0.78)`);
+      }
+      const ports = new Map();
+      for (const [i, port] of (input.ports ?? []).entries()) {
+        insert(ports, port.id, port, `${location}/ports/${i}/id`);
+      }
+      const name = visibleText(input.name, `${location}/name`);
+      const module = { ...input, name, ancestors, folded, ports };
+      insert(modules, module.id, module, `${location}/id`);
+      readModules(input.modules ?? [], `${location}/modules`, [...ancestors, module.id],
+        folded ?? (input.collapsed ? module.id : undefined));
+    }
+  }
+  readModules(config.modules, '/modules');
+  const busTypes = new Map();
+  const names = new Set();
+  const colors = new Set();
+  for (const [index, input] of config.busTypes.entries()) {
+    const field = `/busTypes/${index}`;
+    const name = visibleText(input.name, `${field}/name`);
+    const color = input.color?.toUpperCase();
+    if (color && luminance(color) > 0.22) {
+      throw new Error(`${field}/color: expected a bus color with relative luminance at most 0.22`);
+    }
+    if (names.has(name)) throw new Error(`${field}/name: duplicate bus type name "${name}"`);
+    if (colors.has(color)) throw new Error(`${field}/color: duplicate bus type color "${color}"`);
+    if (color) colors.add(color);
+    names.add(name);
+    insert(busTypes, input.id, { ...input, name, color }, `${field}/id`);
+  }
+
+  function endpoint(id, field) {
+    const [moduleId, portId] = id.split(':');
+    const module = modules.get(moduleId);
+    if (!module) throw new Error(`${field}: unknown module "${moduleId}"`);
+    const port = module.ports.get(portId);
+    if (portId && !port) throw new Error(`${field}: unknown port "${id}"`);
+    return { id, module, port };
+  }
+
+  function checkDirection(end, other, expected, field) {
+    if (!end.port) return;
+    if (expected !== 'bidirectional' && inside(other.module, end.module.id)) {
+      expected = expected === 'in' ? 'out' : 'in';
+    }
+    if (end.port.direction !== expected && end.port.direction !== 'bidirectional') {
+      throw new Error(`${field}: port "${end.id}" must have direction ${expected}`);
+    }
+  }
+
+  const connections = new Map();
+  for (const [index, input] of config.connections.entries()) {
+    const field = `/connections/${index}`;
+    const type = busTypes.get(input.type);
+    if (!type) throw new Error(`${field}/type: unknown bus type "${input.type}"`);
+    const from = endpoint(input.from, `${field}/from`);
+    const to = endpoint(input.to, `${field}/to`);
+    if (from.id === to.id) throw new Error(`${field}/to: source and target must differ`);
+    const bidirectional = input.direction === 'bidirectional';
+    checkDirection(from, to, bidirectional ? 'bidirectional' : 'out', `${field}/from`);
+    checkDirection(to, from, bidirectional ? 'bidirectional' : 'in', `${field}/to`);
+    const widths = new Set([input.width, type.width, from.port?.width, to.port?.width].filter(Boolean));
+    if (widths.size > 1) throw new Error(`${field}/width: conflicting widths (${[...widths].join(', ')})`);
+    const label = input.label && visibleText(input.label, `${field}/label`);
+    insert(connections, input.id, { ...input, label, from, to, bidirectional }, `${field}/id`);
+  }
+  return { config, modules, busTypes, connections };
+}
+
+export async function loadDut(file) {
+  try {
+    const config = JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+    if (!validate(config)) {
+      throw new Error(validate.errors.map(({ instancePath, message, params }) => {
+        const field = params.additionalProperty ?? params.missingProperty;
+        return `${instancePath || '/'} ${message}${field ? ` (${field})` : ''}`;
+      }).join('\n'));
+    }
+    return buildModel(config);
+  } catch (error) {
+    throw new Error(`${file}: ${error.message}`, { cause: error });
+  }
+}

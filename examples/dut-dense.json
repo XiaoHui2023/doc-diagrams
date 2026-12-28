@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "kind": "dut",
+  "modules": [
+    {
+      "id": "host",
+      "name": "主机接口"
+    },
+    {
+      "id": "dut",
+      "name": "包处理 DUT",
+      "ports": [
+        {
+          "id": "request_in",
+          "direction": "in",
+          "side": "west"
+        },
+        {
+          "id": "result_out",
+          "direction": "out",
+          "side": "east"
+        }
+      ],
+      "modules": [
+        {
+          "id": "ingress",
+          "name": "接入子系统",
+          "ports": [
+            {
+              "id": "request_in",
+              "direction": "in",
+              "side": "west"
+            },
+            {
+              "id": "data_out",
+              "direction": "out",
+              "side": "east",
+              "width": 128
+            },
+            {
+              "id": "metadata_out",
+              "direction": "out",
+              "side": "east"
+            }
+          ],
+          "modules": [
+            {
+              "id": "parse",
+              "name": "包头解析"
+            },
+            {
+              "id": "filter",
+              "name": "准入过滤"
+            },
+            {
+              "id": "ingress_queue",
+              "name": "接入队列"
+            }
+          ]
+        },
+        {
+          "id": "processing",
+          "name": "处理子系统",
+          "ports": [
+            {
+              "id": "data_in",
+              "direction": "in",
+              "side": "west",
+              "width": 128
+            },
+            {
+              "id": "metadata_in",
+              "direction": "in",
+              "side": "west"
+            },
+            {
+              "id": "data_out",
+              "direction": "out",
+              "side": "east",
+              "width": 128
+            }
+          ],
+          "modules": [
+            {
+              "id": "classify",
+              "name": "流量分类"
+            },
+            {
+              "id": "rewrite",
+              "name": "包改写",
+              "ports": [
+                {
+                  "id": "header_in",
+                  "direction": "in",
+                  "side": "west",
+                  "width": 128
+                },
+                {
+                  "id": "payload_in",
+                  "direction": "in",
+                  "side": "west",
+                  "width": 128
+                }
+              ]
+            },
+            {
+              "id": "schedule",
+              "name": "优先级调度"
+            },
+            {
+              "id": "processing_queue",
+              "name": "发送队列"
+            }
+          ]
+        },
+        {
+          "id": "emit",
+          "name": "结果输出"
+        },
+        {
+          "id": "table",
+          "name": "规则表管理"
+        },
+        {
+          "id": "telemetry",
+          "name": "运行统计"
+        },
+        {
+          "id": "supervisor",
+          "name": "异常管理"
+        }
+      ]
+    },
+    {
+      "id": "sink",
+      "name": "包接收端"
+    }
+  ],
+  "busTypes": [
+    {
+      "id": "request",
+      "name": "请求总线"
+    },
+    {
+      "id": "data",
+      "name": "数据总线"
+    },
+    {
+      "id": "metadata",
+      "name": "元数据总线"
+    },
+    {
+      "id": "admission",
+      "name": "准入结果"
+    },
+    {
+      "id": "lookup",
+      "name": "查表请求"
+    },
+    {
+      "id": "match",
+      "name": "规则匹配结果"
+    },
+    {
+      "id": "policy",
+      "name": "策略下发"
+    },
+    {
+      "id": "priority",
+      "name": "优先级更新"
+    },
+    {
+      "id": "credits",
+      "name": "额度回报"
+    },
+    {
+      "id": "statistics",
+      "name": "计数上报"
+    },
+    {
+      "id": "errors",
+      "name": "异常上报"
+    },
+    {
+      "id": "recovery",
+      "name": "恢复指令"
+    },
+    {
+      "id": "result",
+      "name": "处理结果"
+    }
+  ],
+  "connections": [
+    {
+      "id": "external_in",
+      "type": "request",
+      "from": "host",
+      "to": "dut:request_in",
+      "role": "main"
+    },
+    {
+      "id": "dut_in",
+      "type": "request",
+      "from": "dut:request_in",
+      "to": "ingress:request_in",
+      "role": "main"
+    },
+    {
+      "id": "ingress_in",
+      "type": "request",
+      "from": "ingress:request_in",
+      "to": "parse",
+      "role": "main"
+    },
+    {
+      "id": "packet_metadata",
+      "type": "metadata",
+      "from": "parse",
+      "to": "filter"
+    },
+    {
+      "id": "admitted_packets",
+      "type": "admission",
+      "from": "filter",
+      "to": "ingress_queue"
+    },
+    {
+      "id": "ingress_payload_out",
+      "type": "data",
+      "from": "ingress_queue",
+      "to": "ingress:data_out",
+      "role": "main"
+    },
+    {
+      "id": "ingress_metadata_out",
+      "type": "metadata",
+      "from": "filter",
+      "to": "ingress:metadata_out"
+    },
+    {
+      "id": "cross_group_data",
+      "type": "data",
+      "from": "ingress:data_out",
+      "to": "processing:data_in",
+      "role": "main"
+    },
+    {
+      "id": "cross_group_metadata",
+      "type": "metadata",
+      "from": "ingress:metadata_out",
+      "to": "processing:metadata_in"
+    },
+    {
+      "id": "classify_metadata",
+      "type": "metadata",
+      "from": "processing:metadata_in",
+      "to": "classify"
+    },
+    {
+      "id": "processing_payload",
+      "type": "data",
+      "from": "processing:data_in",
+      "to": "rewrite:payload_in",
+      "role": "main"
+    },
+    {
+      "id": "processing_header",
+      "type": "data",
+      "from": "processing:data_in",
+      "to": "rewrite:header_in",
+      "role": "main"
+    },
+    {
+      "id": "lookup_request",
+      "type": "lookup",
+      "from": "classify",
+      "to": "table"
+    },
+    {
+      "id": "lookup_response",
+      "type": "match",
+      "from": "table",
+      "to": "classify"
+    },
+    {
+      "id": "rewrite_rules",
+      "type": "policy",
+      "from": "table",
+      "to": "rewrite"
+    },
+    {
+      "id": "priority_update",
+      "type": "priority",
+      "from": "classify",
+      "to": "schedule"
+    },
+    {
+      "id": "queue_packet",
+      "type": "data",
+      "from": "rewrite",
+      "to": "processing_queue",
+      "role": "main"
+    },
+    {
+      "id": "queue_credits",
+      "type": "credits",
+      "from": "processing_queue",
+      "to": "schedule"
+    },
+    {
+      "id": "queue_stats",
+      "type": "statistics",
+      "from": "processing_queue",
+      "to": "telemetry"
+    },
+    {
+      "id": "filter_stats",
+      "type": "statistics",
+      "from": "filter",
+      "to": "telemetry"
+    },
+    {
+      "id": "rewrite_error",
+      "type": "errors",
+      "from": "rewrite",
+      "to": "supervisor"
+    },
+    {
+      "id": "rewrite_recovery",
+      "type": "recovery",
+      "from": "supervisor",
+      "to": "rewrite"
+    },
+    {
+      "id": "processing_out",
+      "type": "data",
+      "from": "processing_queue",
+      "to": "processing:data_out",
+      "role": "main"
+    },
+    {
+      "id": "emit_data",
+      "type": "data",
+      "from": "processing:data_out",
+      "to": "emit",
+      "role": "main"
+    },
+    {
+      "id": "dut_out",
+      "type": "result",
+      "from": "emit",
+      "to": "dut:result_out",
+      "role": "main"
+    },
+    {
+      "id": "external_out",
+      "type": "result",
+      "from": "dut:result_out",
+      "to": "sink",
+      "role": "main"
+    }
+  ]
+}

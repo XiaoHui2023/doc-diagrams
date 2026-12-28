@@ -1,0 +1,265 @@
+import { font, rasterFont, n, xml, textWidth, wrap, words } from './diagram-text.mjs';
+import { colorsFor } from './dut-colors.mjs';
+import { layoutDut } from './dut-layout.mjs';
+
+const margin = 16;
+const ink = '#182738';
+const border = '#78899B';
+const point = (origin, p) => ({ x: origin.x + p.x, y: origin.y + p.y });
+const same = (a,b) => Math.abs(a.x-b.x) < 0.001 && Math.abs(a.y-b.y) < 0.001;
+const segments = points => points.slice(1).map((end,i) => [points[i],end]);
+const between = (v,a,b) => Math.min(a,b) + 0.001 < v && v < Math.max(a,b) - 0.001;
+
+function crossing(a,b) {
+  const vertical = line => Math.abs(line[0].x-line[1].x) < 0.001;
+  if (vertical(a) === vertical(b)) return;
+  const [upright, flat] = vertical(a) ? [a,b] : [b,a];
+  const { x } = upright[0];
+  const { y } = flat[0];
+  if (between(x, flat[0].x, flat[1].x) && between(y, upright[0].y, upright[1].y)) return { x,y };
+}
+
+function crossingGaps(lines) {
+  const gaps = lines.map(() => []);
+  for (const [i,a] of lines.entries()) {
+    for (let j = i+1; j < lines.length; j++) {
+      const b = lines[j];
+      if (a.edge.id === b.edge.id) continue;
+      const low = b.edge.role === 'main' && a.edge.role !== 'main' ? i : j;
+      for (const s of a.segments) {
+        for (const t of b.segments) {
+          const p = crossing(s,t);
+          if (p && !gaps[low].some(existing => same(existing,p))) gaps[low].push(p);
+        }
+      }
+    }
+  }
+  return gaps;
+}
+
+function sharedPrefix(a,b) {
+  if (!same(a[0],b[0])) return;
+  const direction = (p,q) => [Math.sign(n(q.x-p.x)), Math.sign(n(q.y-p.y))].join(',');
+  const length = (p,q) => Math.abs(p.x-q.x) + Math.abs(p.y-q.y);
+  let at = a[0];
+  let i = 1;
+  let j = 1;
+  while (i < a.length && j < b.length) {
+    if (same(at,a[i])) { i++; continue; }
+    if (same(at,b[j])) { j++; continue; }
+    if (direction(at,a[i]) !== direction(at,b[j])) return same(at,a[0]) ? undefined : at;
+    at = length(at,a[i]) <= length(at,b[j]) ? a[i] : b[j];
+  }
+}
+
+function junctions(lines) {
+  const ports = new Map();
+  for (const line of lines) {
+    for (const [key, owns, points] of [
+      ['from', line.source, line.points], ['to', line.target, line.points.toReversed()]
+    ]) {
+      const end = line.edge[key];
+      if (!owns || !end.port) continue;
+      const id = JSON.stringify([line.edge.type, end.id, key]);
+      if (!ports.has(id)) ports.set(id, []);
+      ports.get(id).push({ line, points });
+    }
+  }
+  const found = [];
+  for (const paths of ports.values()) {
+    for (const [i,a] of paths.entries()) {
+      for (const b of paths.slice(i+1)) {
+        const p = sharedPrefix(a.points,b.points);
+        if (p && !found.some(item => same(item.p,p) && item.type === a.line.edge.type)) {
+          found.push({ p, type: a.line.edge.type });
+        }
+      }
+    }
+  }
+  return found;
+}
+
+function printBadges(lines, codes) {
+  const badges = [];
+  const length = ([a,b]) => Math.abs(a.x-b.x) + Math.abs(a.y-b.y);
+  const sourceLines = lines.filter(line => line.source);
+  sourceLines.sort((a,b) => Math.max(...a.segments.map(length)) - Math.max(...b.segments.map(length)));
+  for (const line of sourceLines) {
+    const code = codes.get(line.edge.type);
+    const radius = String(code).length * 2.5 + 4.5;
+    const ordered = [...line.segments].sort((a,b) => length(b)-length(a));
+    let best;
+    let cost = Infinity;
+    for (const segment of ordered) {
+      const [a,b] = segment;
+      for (const fraction of [0.5,0.35,0.65,0.21,0.79]) {
+        const p = { x: a.x+(b.x-a.x)*fraction, y: a.y+(b.y-a.y)*fraction };
+        const room = length(segment)*Math.min(fraction,1-fraction);
+        const close = badges.filter(item => Math.hypot(item.x-p.x,item.y-p.y) < item.radius+radius+2).length;
+        let crowded = 0;
+        for (const other of lines) {
+          if (other === line || other.edge.type === line.edge.type) continue;
+          for (const [start,end] of other.segments) {
+            const x = Math.max(Math.min(start.x,end.x), Math.min(p.x,Math.max(start.x,end.x)));
+            const y = Math.max(Math.min(start.y,end.y), Math.min(p.y,Math.max(start.y,end.y)));
+            if (Math.hypot(p.x-x,p.y-y) < radius+1) crowded++;
+          }
+        }
+        const score = close*100 + crowded*15 + Math.max(0,radius+2-room)*2 + Math.abs(0.5-fraction);
+        if (score < cost) {
+          best = { ...p, code, radius };
+          cost = score;
+        }
+      }
+      if (cost === 0) break;
+    }
+    badges.push(best);
+  }
+  return badges;
+}
+
+function diagramGeometry(layout) {
+  const origin = new Map();
+  const nodes = [];
+  const edges = [];
+  function visit(node, parent) {
+    const at = point(parent, { x: node.x ?? 0, y: node.y ?? 0 });
+    origin.set(node.id, at);
+    const heading = layout.headings.get(node.id);
+    if (heading) nodes.push({ node, at, ...heading });
+    for (const edge of node.edges ?? []) edges.push({ edge, parent: node.id });
+    for (const child of node.children ?? []) visit(child, at);
+  }
+  visit(layout.graph, { x: 0, y: 0 });
+  const lines = [];
+  const labels = [];
+  for (const item of edges) {
+    const { edge, parent } = item;
+    const at = origin.get(edge.container ?? parent);
+    const semantic = layout.connections.get(edge.id);
+    if (!edge.sections?.length) throw new Error(`DUT layout returned no route for "${semantic.id}"`);
+    for (const section of edge.sections) {
+      const points = [section.startPoint, ...(section.bendPoints ?? []), section.endPoint].map(p => point(at,p));
+      const parts = segments(points);
+      if (parts.some(([a,b]) => Math.abs(a.x-b.x) >= 0.001 && Math.abs(a.y-b.y) >= 0.001)) {
+        throw new Error(`DUT layout returned a non-orthogonal route for "${semantic.id}"`);
+      }
+      const source = section.incomingShape === semantic.from.id || edge.sections.length === 1;
+      const target = section.outgoingShape === semantic.to.id || edge.sections.length === 1;
+      lines.push({ edge: semantic, points, segments: parts, source, target });
+    }
+    for (const label of edge.labels ?? []) {
+      labels.push({ edge: semantic, x: at.x + label.x + label.width/2, y: at.y + label.y + 14 });
+    }
+  }
+  return { nodes, lines, labels };
+}
+
+function legendLayout(types, width, print) {
+  const right = width - margin;
+  let x = margin;
+  let y = margin + 14;
+  let rowHeight = 0;
+  let rowCount = 0;
+  const entries = [];
+  for (const [index,type] of types.entries()) {
+    const code = index + 1;
+    const lines = wrap(print ? `${code}  ${type.name}` : type.name, 14, Math.max(120, Math.min(220,width-80)));
+    const space = Math.ceil(Math.max(...lines.map(line => textWidth(line,14))) + 53);
+    if (x > margin && (x + space > right || rowCount === 7)) {
+      x = margin;
+      y += rowHeight + 9;
+      rowHeight = 0;
+      rowCount = 0;
+    }
+    entries.push({ ...type, code, x, y, lines });
+    rowHeight = Math.max(rowHeight, lines.length * 18);
+    rowCount++;
+    x += space;
+  }
+  return { entries, height: types.length ? y + rowHeight + 10 : margin };
+}
+
+function drawDiagram(geometry, legend, colors, width, height, print) {
+  const { nodes, lines, labels } = geometry;
+  const groups = [];
+  const headings = [];
+  const ports = [];
+  const paint = type => print ? '#222222' : colors.get(type);
+  for (const { node, at, module, lines: text, size, rowHeight, expanded } of nodes) {
+    const { x,y } = at;
+    const fill = print || !module.modules ? '#FFFFFF' : module.fill ?? (module.ancestors.length ? '#F2F8F4' : '#F1F6FB');
+    groups.push(`<rect data-module="${xml(module.id)}" x="${n(x)}" y="${n(y)}" width="${n(node.width)}" height="${n(node.height)}" rx="${expanded ? 9 : 6}" fill="${fill}" stroke="${border}" stroke-width="${expanded ? 1.45 : 1.2}"/>`);
+    const style = { size, leading: rowHeight, weight: 700, color: ink, anchor: expanded ? 'start' : 'middle' };
+    const center = y + (node.height - (text.length-1)*rowHeight)/2 + size*0.34;
+    headings.push({ lines: text, style, x: x+(expanded?14:node.width/2), y: expanded?y+size+9:center });
+    for (const p of node.ports ?? []) {
+      if (!lines.some(line => line.edge.from.id === p.id || line.edge.to.id === p.id)) continue;
+      ports.push(`<rect data-port="${xml(p.id.slice(2))}" x="${n(x+p.x-3.5)}" y="${n(y+p.y-3.5)}" width="7" height="7" rx="1" fill="#FFFFFF" stroke="${border}" stroke-width="1.5"/>`);
+    }
+  }
+
+  const masks = [];
+  const gaps = crossingGaps(lines);
+  const continued = new Set(lines.filter(line => line.source && line.edge.from.port).map(line => `${line.edge.type}|${line.edge.from.id}`));
+  const markers = new Map(legend.entries.map((entry,i) => [entry.id,`dut-arrow-${i}`]));
+  const twoWayTypes = new Set(lines.filter(line => line.edge.bidirectional).map(line => line.edge.type));
+  const definitions = legend.entries.flatMap(type => {
+    const id = markers.get(type.id);
+    const common = 'markerWidth="9" markerHeight="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"';
+    const color = paint(type.id);
+    const end = `<marker id="${id}" ${common} refX="8.5"><path d="M0 0L9 4L0 8Z" fill="${color}"/></marker>`;
+    const start = `<marker id="${id}-start" ${common} refX="0.5"><path d="M9 0L0 4L9 8Z" fill="${color}"/></marker>`;
+    return twoWayTypes.has(type.id) ? [end,start] : [end];
+  });
+  const paths = lines.map((line,i) => {
+    const { edge, points } = line;
+    const path = points.map((p,j) => `${j?'L':'M'}${n(p.x)} ${n(p.y)}`).join('');
+    const stop = line.target && !continued.has(`${edge.type}|${edge.to.id}`);
+    const begin = line.source && edge.bidirectional;
+    const marker = markers.get(edge.type);
+    const mask = gaps[i].length ? ` mask="url(#dut-gap-${i})"` : '';
+    if (mask) {
+      const holes = gaps[i].map(p => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="4.4" fill="#000000"/>`).join('');
+      masks.push(`<mask id="dut-gap-${i}" maskUnits="userSpaceOnUse" x="-8" y="-8" width="${width+16}" height="${height+16}"><rect x="-8" y="-8" width="${width+16}" height="${height+16}" fill="#FFFFFF"/>${holes}</mask>`);
+    }
+    return `<path data-connection="${xml(edge.id)}" data-type="${xml(edge.type)}" d="${path}" stroke="${paint(edge.type)}"${stop?` marker-end="url(#${marker})"`:''}${begin?` marker-start="url(#${marker}-start)"`:''}${mask}/>`;
+  });
+
+  const dots = junctions(lines).map(({ p,type }) => `<circle data-junction="${xml(type)}" cx="${n(p.x)}" cy="${n(p.y)}" r="3.5" fill="${paint(type)}"/>`);
+  const printMarks = print ? printBadges(lines,new Map(legend.entries.map(entry => [entry.id,entry.code]))).map(p => {
+    return `<g data-print-key="${p.code}"><circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.radius}" fill="#FFFFFF" stroke="#222222"/><text x="${n(p.x)}" y="${n(p.y+3.5)}" text-anchor="middle" font-size="10" fill="#222222">${p.code}</text></g>`;
+  }) : [];
+
+  function image(family, fallback) {
+    const title = '<desc id="dut-description">DUT module and bus connections</desc>';
+    const legendItems = legend.entries.map(type => (
+      `<g data-bus-type="${xml(type.id)}"><path d="M${type.x} ${type.y-5}h24" stroke="${paint(type.id)}" stroke-width="2.5"/>${words(type.lines,type.x+33,type.y,{size:14,leading:18,color:ink},fallback)}</g>`
+    ));
+    const text = headings.map(item => words(item.lines,item.x,item.y,item.style,fallback));
+    const edgeText = labels.map(item => `<g data-connection-label="${xml(item.edge.id)}">${words(item.edge.lines,item.x,item.y,{size:14,leading:18,color:ink,anchor:'middle'},fallback)}</g>`);
+    return [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${family}" role="img" aria-labelledby="dut-description">`,
+      title, `<defs>${definitions.join('')}${masks.join('')}</defs>`, `<rect width="${width}" height="${height}" fill="#FFFFFF"/>`,
+      `<g data-legend="top-left">${legendItems.join('')}</g>`,
+      `<g data-plot="dut" transform="translate(${margin} ${legend.height})">`,
+      ...groups, `<g fill="none" stroke-width="2.5" stroke-linejoin="round">${paths.join('')}</g>`,
+      ...dots, ...ports, ...text, ...edgeText, ...printMarks, '</g></svg>'
+    ].join('\n');
+  }
+  return image;
+}
+
+export async function renderDut(model, fallback) {
+  const layout = await layoutDut(model);
+  const geometry = diagramGeometry(layout);
+  const used = new Set(geometry.lines.map(line => line.edge.type));
+  const types = [...model.busTypes.values()].filter(type => used.has(type.id));
+  const colors = colorsFor([...model.busTypes.values()]);
+  const print = model.config.lineStyle === 'print';
+  const width = Math.ceil(Math.max(250, layout.graph.width + 2*margin));
+  const legend = legendLayout(types,width,print);
+  const height = Math.ceil(layout.graph.height + legend.height + margin);
+  const image = drawDiagram(geometry,legend,colors,width,height,print);
+  return { svg: image(font), raster: fallback ? image(rasterFont,fallback) : undefined };
+}
