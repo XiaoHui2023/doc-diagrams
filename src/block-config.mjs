@@ -1,9 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import Ajv from 'ajv';
-import { luminance } from './dut-colors.mjs';
+import { luminance } from './block-colors.mjs';
 
-const schema = JSON.parse(await readFile(new URL('../schemas/dut.schema.json', import.meta.url), 'utf8'));
+const schema = JSON.parse(await readFile(new URL('../schemas/block-diagram.schema.json', import.meta.url), 'utf8'));
 const validate = new Ajv({ allErrors: true }).compile(schema);
+const themes = {
+  rtl: { legend: true, connectionLabels: 'none' },
+  platform: { legend: false, connectionLabels: 'type' }
+};
 
 function insert(map, id, value, field) {
   if (map.has(id)) throw new Error(`${field}: duplicate ID "${id}"`);
@@ -22,6 +26,15 @@ function visibleText(value, field) {
 }
 
 function buildModel(config) {
+  const preset = themes[config.theme];
+  const appearance = {
+    legend: config.legend ?? preset?.legend ?? true,
+    connectionLabels: config.connectionLabels ?? preset?.connectionLabels ?? 'explicit',
+    lineColor: (config.lineColor ?? '#334155').toUpperCase()
+  };
+  if (luminance(appearance.lineColor) > 0.22) {
+    throw new Error('/lineColor: expected a line color with relative luminance at most 0.22');
+  }
   const points = config.boundaryMarkers?.points;
   if (points) {
     const twiceArea = points.reduce((sum, [x,y], index) => {
@@ -98,15 +111,18 @@ function buildModel(config) {
     checkDirection(to, from, bidirectional ? 'bidirectional' : 'in', `${field}/to`);
     const widths = new Set([input.width, type.width, from.port?.width, to.port?.width].filter(Boolean));
     if (widths.size > 1) throw new Error(`${field}/width: conflicting widths (${[...widths].join(', ')})`);
-    const label = input.label && visibleText(input.label, `${field}/label`);
+    const explicit = input.label && visibleText(input.label, `${field}/label`);
+    const label = appearance.connectionLabels === 'none' ? undefined
+      : explicit ?? (appearance.connectionLabels === 'type' ? type.name : undefined);
     insert(connections, input.id, { ...input, label, from, to, bidirectional }, `${field}/id`);
   }
-  return { config, modules, busTypes, connections };
+  return { config, appearance, modules, busTypes, connections };
 }
 
-export async function loadDut(file) {
+export async function loadBlock(file) {
   try {
     const config = JSON.parse((await readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+    if (config?.kind === 'dut') config.kind = 'block-diagram';
     if (!validate(config)) {
       throw new Error(validate.errors.map(({ instancePath, message, params }) => {
         const field = params.additionalProperty ?? params.missingProperty;

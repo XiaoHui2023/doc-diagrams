@@ -2,7 +2,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 import { textWidth, wrap } from './diagram-text.mjs';
 
 const elk = new ELK();
-const rootId = '$dut-root';
+const rootId = '$block-root';
 const moduleId = id => `m:${id}`;
 const sideOrder = ['north', 'east', 'south', 'west'];
 
@@ -24,7 +24,21 @@ function commonOwner(source, target) {
   return source.ancestors.findLast(id => target.ancestors.includes(id));
 }
 
-export async function layoutDut(model) {
+export async function layoutBlock(model, labelSpacing = 1) {
+  const texts = new Map([...model.connections.values()].map(edge => [edge.id,wrap(edge.label,14,190)]));
+  let labelWidth = 0;
+  let labelHeight = 0;
+  for (const lines of texts.values()) {
+    if (!lines.length) continue;
+    labelWidth = Math.max(labelWidth,...lines.map(line => textWidth(line,14)));
+    labelHeight = Math.max(labelHeight,lines.length*18);
+  }
+  const sideways = model.config.direction !== 'down';
+  const spacing = labelWidth ? {
+    'elk.layered.spacing.nodeNodeBetweenLayers': String(Math.ceil(labelSpacing*(sideways ? labelWidth+24 : labelHeight+26))),
+    'elk.spacing.nodeNode': String(Math.ceil(labelSpacing*(sideways ? labelHeight+18 : labelWidth+22))),
+    'elk.spacing.edgeEdge': String(Math.ceil(labelSpacing*(labelHeight+7)))
+  } : {};
   const graph = {
     id: rootId,
     layoutOptions: {
@@ -37,6 +51,7 @@ export async function layoutDut(model) {
       'elk.spacing.edgeNode': '13',
       'elk.layered.spacing.edgeNodeBetweenLayers': '13',
       'elk.layered.spacing.nodeNodeBetweenLayers': '40',
+      ...spacing,
       'elk.padding': '[top=0,left=0,bottom=0,right=0]'
     },
     children: [], edges: []
@@ -62,7 +77,8 @@ export async function layoutDut(model) {
     if (expanded) {
       node.children = [];
       node.edges = [];
-      node.layoutOptions['elk.padding'] = `[top=${lines.length * rowHeight + 21},left=18,bottom=18,right=18]`;
+      Object.assign(node.layoutOptions,spacing);
+      node.layoutOptions['elk.padding'] = `[top=${lines.length * rowHeight + 21},left=18,bottom=${Math.max(18,labelHeight+9)},right=18]`;
       node.layoutOptions['elk.nodeSize.constraints'] = 'MINIMUM_SIZE';
       node.layoutOptions['elk.nodeSize.minimum'] = `(${width},${node.height})`;
     }
@@ -87,17 +103,9 @@ export async function layoutDut(model) {
     const to = visible(edge.to);
     if ((edge.from.module.folded || edge.to.module.folded) && from.module.id === to.module.id) continue;
     const id = `e:${edge.id}`;
-    const lines = wrap(edge.label, 14, 190);
+    const lines = texts.get(edge.id);
     const routed = { id, sources: [from.id], targets: [to.id] };
     if (edge.role === 'main') routed.layoutOptions = { 'elk.layered.priority.direction': '50' };
-    if (lines.length) {
-      routed.labels = [{
-        id: `l:${edge.id}`,
-        width: Math.ceil(Math.max(...lines.map(line => textWidth(line, 14))) + 8),
-        height: lines.length * 18,
-        layoutOptions: { 'elk.edgeLabels.placement': 'CENTER' }
-      }];
-    }
     connections.set(id, { ...edge, from, to, lines });
     const group = graphNodes.get(commonOwner(from.module, to.module)) ?? graph;
     group.edges.push(routed);
@@ -106,6 +114,6 @@ export async function layoutDut(model) {
   try {
     return { graph: await elk.layout(graph), headings, connections };
   } catch (error) {
-    throw new Error(`DUT layout could not place the configured module hierarchy: ${error.message}`, { cause: error });
+    throw new Error(`Block diagram layout could not place the configured module hierarchy: ${error.message}`, { cause: error });
   }
 }

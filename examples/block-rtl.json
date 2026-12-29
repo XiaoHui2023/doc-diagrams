@@ -1,14 +1,15 @@
 {
   "version": 1,
-  "kind": "dut",
+  "kind": "block-diagram",
+  "theme": "rtl",
   "modules": [
     {
       "id": "host",
       "name": "请求发起端"
     },
     {
-      "id": "dut",
-      "name": "数据搬运 DUT",
+      "id": "system",
+      "name": "数据搬运系统",
       "ports": [
         {
           "id": "request_in",
@@ -68,13 +69,13 @@
       "id": "host_request",
       "type": "request",
       "from": "host",
-      "to": "dut:request_in",
+      "to": "system:request_in",
       "role": "main"
     },
     {
       "id": "ingress_request",
       "type": "request",
-      "from": "dut:request_in",
+      "from": "system:request_in",
       "to": "ingress",
       "role": "main"
     },
@@ -96,13 +97,13 @@
       "id": "output_data",
       "type": "data",
       "from": "output",
-      "to": "dut:data_out",
+      "to": "system:data_out",
       "role": "main"
     },
     {
       "id": "sink_data",
       "type": "data",
-      "from": "dut:data_out",
+      "from": "system:data_out",
       "to": "sink",
       "role": "main"
     },

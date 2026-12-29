@@ -53,14 +53,14 @@ unshare --net -- /bin/bash -euc '
     printf \"%s\" \"{}\" > /tmp/bad.json
     if \"\$tool\" flowchart /tmp/bad.json --out /tmp/bad; then exit 1; fi
     [ ! -e /tmp/bad ]
-    for example in dut-system dut-dense; do
+    for example in block-rtl block-platform block-dense; do
       config=\"/check/\$BUNDLE/examples/\$example.json\"
-      \"\$tool\" dut \"\$config\" --check
-      \"\$tool\" dut \"\$config\" --out \"/tmp/\$example\"
-      [ -s \"/tmp/\$example/dut.svg\" ]
-      [ -s \"/tmp/\$example/dut.png\" ]
+      \"\$tool\" block-diagram \"\$config\" --check
+      \"\$tool\" block-diagram \"\$config\" --out \"/tmp/\$example\"
+      [ -s \"/tmp/\$example/block-diagram.svg\" ]
+      [ -s \"/tmp/\$example/block-diagram.png\" ]
     done
-    if \"\$tool\" dut \"\$sample\" --out /tmp/wrong-mode; then exit 1; fi
+    if \"\$tool\" block-diagram \"\$sample\" --out /tmp/wrong-mode; then exit 1; fi
     [ ! -e /tmp/wrong-mode ]
   "
 ' > "$evidence/offline.log" 2>&1 || { cat "$evidence/offline.log"; exit 1; }
@@ -70,9 +70,9 @@ for example in handshake dense-io complex-transaction complex-long-labels comple
   install -d -- "$evidence/$example"
   cp -- "$stage/tmp/$example"/flowchart.{svg,png} "$evidence/$example/"
 done
-for example in dut-system dut-dense; do
+for example in block-rtl block-platform block-dense; do
   mkdir -p -- "$evidence/$example"
-  cp -- "$stage/tmp/$example/dut."{svg,png} "$evidence/$example/"
+  cp -- "$stage/tmp/$example/block-diagram."{svg,png} "$evidence/$example/"
 done
 { echo "archive SHA-256:"; sha256sum "$release"; } >> "$evidence/offline.log"
 cat "$evidence/offline.log"

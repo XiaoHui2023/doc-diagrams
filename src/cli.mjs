@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-const help = 'Usage: doc-diagrams <flowchart|dut> <config.json> --out <directory> [--format svg|png|both] [--check]';
+const help = 'Usage: doc-diagrams <flowchart|block-diagram> <config.json> --out <directory> [--format svg|png|both] [--check]';
 
 async function writeImages(output, images) {
   await mkdir(output, { recursive: true });
@@ -32,23 +32,24 @@ export async function run() {
       console.log(help);
       return;
     }
-    const [mode, file, ...extra] = positionals;
-    if (!['flowchart', 'dut'].includes(mode) || !file || extra.length) throw new Error(help);
+    const [command, file, ...extra] = positionals;
+    const mode = command === 'dut' ? 'block-diagram' : command;
+    if (!['flowchart', 'block-diagram'].includes(mode) || !file || extra.length) throw new Error(help);
     if (!['svg', 'png', 'both'].includes(values.format)) throw new Error('--format must be svg, png, or both');
     if (!values.check && !values.out) throw new Error('--out <directory> is required when rendering');
-    const load = mode === 'flowchart' ? (await import('./config.mjs')).loadConfig : (await import('./dut-config.mjs')).loadDut;
+    const load = mode === 'flowchart' ? (await import('./config.mjs')).loadConfig : (await import('./block-config.mjs')).loadBlock;
     const config = await load(file);
     if (values.check) {
       console.log(`Valid: ${file}`);
       return;
     }
 
-    const render = mode === 'flowchart' ? (await import('./render.mjs')).renderFlow : (await import('./dut-render.mjs')).renderDut;
+    const render = mode === 'flowchart' ? (await import('./render.mjs')).renderFlow : (await import('./block-render.mjs')).renderBlock;
     const metadata = values.format === 'svg' ? undefined
       : JSON.parse(await readFile(new URL('../fonts/coverage.json', import.meta.url), 'utf8'));
     const { svg, raster } = await render(config, metadata && new Set(metadata.supplemental));
     const images = [];
-    if (values.format !== 'png') images.push([`${mode}.svg`, svg]);
+    if (values.format !== 'png') images.push([`${command}.svg`, svg]);
     if (values.format !== 'svg') {
       const { Resvg } = await import('@resvg/resvg-js');
       const fontDirs = [fileURLToPath(new URL('../fonts/', import.meta.url))];
@@ -57,7 +58,7 @@ export async function run() {
         font: { fontDirs, loadSystemFonts: false, defaultFontFamily: 'Noto Sans CJK SC', sansSerifFamily: 'Noto Sans CJK SC' },
         logLevel: 'off'
       }).render().asPng();
-      images.push([`${mode}.png`, png]);
+      images.push([`${command}.png`, png]);
     }
     const output = resolve(values.out);
     await writeImages(output, images);

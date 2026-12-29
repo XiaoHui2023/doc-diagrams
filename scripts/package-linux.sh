@@ -58,7 +58,7 @@ cp -- "$source_dir/bin/doc-diagrams.mjs" "$bundle/bin/"
 install -m 755 "$source_dir/bin/doc-diagrams" "$bundle/bin/doc-diagrams"
 cp -- "$source_dir/package.json" "$source_dir/package-lock.json" "$source_dir/README.md" "$source_dir/AGENTS.md" "$bundle/"
 cp -- "$source_dir/docs/flowchart-config.md" "$source_dir/docs/flowchart-design.md" "$source_dir/docs/offline-validation.md" \
-  "$source_dir/docs/other-modes.md" "$source_dir/docs/dut-config.md" "$bundle/docs/"
+  "$source_dir/docs/other-modes.md" "$source_dir/docs/block-diagram-config.md" "$bundle/docs/"
 
 if [[ -n "$deps" ]]; then
   cmp -- "$source_dir/package-lock.json" "$deps/package-lock.json"
@@ -76,7 +76,8 @@ rm -rf -- "$bundle/node_modules/@resvg/resvg-js-linux-x64-musl"
 rm -f -- "$bundle/node_modules/elkjs/lib/elk-worker.js" "$bundle/node_modules/elkjs/lib/elk-worker.min.js"
 
 "$bundle/bin/doc-diagrams" flowchart "$bundle/examples/stream-buffer.json" --out "$stage/smoke"
-"$bundle/bin/doc-diagrams" dut "$bundle/examples/dut-system.json" --out "$stage/smoke"
+"$bundle/bin/doc-diagrams" block-diagram "$bundle/examples/block-rtl.json" --out "$stage/smoke"
+"$bundle/bin/doc-diagrams" block-diagram "$bundle/examples/block-platform.json" --out "$stage/smoke-platform"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2025-01-01T00:00:00Z' -C "$stage" -cf - "$name" | gzip -9n > "$tmp_archive"
 chmod 644 -- "$tmp_archive"
 mv -f -- "$tmp_archive" "$out/$name.tar.gz"

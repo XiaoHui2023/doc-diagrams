@@ -32,15 +32,16 @@ def verify():
     for marker in ("network interfaces: lo", "distribution:", "uid: 65534",
                    "/tmp/output/flowchart.svg", "/tmp/output/flowchart.png",
                    "/tmp/complex-cjk/flowchart.svg", "/tmp/complex-cjk/flowchart.png",
-                   "/tmp/dut-system/dut.svg", "/tmp/dut-system/dut.png",
-                   "/tmp/dut-dense/dut.svg", "/tmp/dut-dense/dut.png", archive_sha):
+                   "/tmp/block-rtl/block-diagram.svg", "/tmp/block-rtl/block-diagram.png",
+                   "/tmp/block-platform/block-diagram.svg", "/tmp/block-platform/block-diagram.png",
+                   "/tmp/block-dense/block-diagram.svg", "/tmp/block-dense/block-diagram.png", archive_sha):
         require(marker in log, f"offline evidence missing {marker}")
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     top = f"doc-diagrams-{version}-linux-x86_64"
     project_files = ["AGENTS.md", "README.md", "package.json", "package-lock.json",
                      "docs/flowchart-config.md", "docs/flowchart-design.md", "docs/offline-validation.md", "docs/other-modes.md",
-                     "docs/dut-config.md", "bin/doc-diagrams", "bin/doc-diagrams.mjs",
-                     "schemas/flowchart.schema.json", "schemas/dut.schema.json", "fonts/coverage.json"]
+                     "docs/block-diagram-config.md", "bin/doc-diagrams", "bin/doc-diagrams.mjs",
+                     "schemas/flowchart.schema.json", "schemas/block-diagram.schema.json", "fonts/coverage.json"]
     project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / "examples").glob("*.json"))
     for directory, suffix in (("src", ".mjs"), ("fonts", ".otf")):
         project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / directory).glob("*" + suffix))
@@ -73,7 +74,7 @@ def verify():
         require(actual_bin == {"doc-diagrams", "doc-diagrams.mjs"}, "unexpected published CLI")
     subprocess.run([sys.executable, "-B", "tests/check_flow.py",
                     str(QUALITY / "flowchart.svg"), "--exercise"], cwd=ROOT, check=True, timeout=30)
-    subprocess.run([sys.executable, "-B", "tests/check_dut.py"], cwd=ROOT, check=True, timeout=35)
+    subprocess.run([sys.executable, "-B", "tests/check_block.py"], cwd=ROOT, check=True, timeout=35)
     print(f"Release archive and offline output match source data ({archive_sha}).")
 
 

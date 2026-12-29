@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "kind": "block-diagram",
+  "theme": "platform",
+  "modules": [
+    {"id": "scenario", "name": "场景配置"},
+    {
+      "id": "environment",
+      "name": "系统验证环境",
+      "modules": [
+        {"id": "stimulus", "name": "激励生成"},
+        {"id": "model", "name": "模型适配"},
+        {"id": "monitor", "name": "响应监视"},
+        {"id": "compare", "name": "结果比对"}
+      ]
+    },
+    {"id": "report", "name": "验收报告"}
+  ],
+  "busTypes": [
+    {"id": "config", "name": "测试参数"},
+    {"id": "stimulus", "name": "激励事务"},
+    {"id": "response", "name": "模型响应"},
+    {"id": "expected", "name": "期望结果"},
+    {"id": "observed", "name": "实测结果"},
+    {"id": "result", "name": "比对结论"}
+  ],
+  "connections": [
+    {"id": "test_parameters", "type": "config", "from": "scenario", "to": "stimulus", "role": "main"},
+    {"id": "model_stimulus", "type": "stimulus", "from": "stimulus", "to": "model", "role": "main"},
+    {"id": "model_response", "type": "response", "from": "model", "to": "monitor", "role": "main"},
+    {"id": "expected_result", "type": "expected", "from": "stimulus", "to": "compare"},
+    {"id": "observed_result", "type": "observed", "from": "monitor", "to": "compare", "role": "main"},
+    {"id": "comparison_result", "type": "result", "from": "compare", "to": "report", "role": "main"}
+  ]
+}

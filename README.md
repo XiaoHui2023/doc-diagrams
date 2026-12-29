@@ -1,6 +1,6 @@
 # doc-diagrams
 
-从结构化配置生成工程文档插图。源代码提供独立的 **IO 事务流程图**和 **DUT 整体结构图**。UVM 验证环境和 IO 信号时序保留设计文档。
+从结构化配置生成工程文档插图。源代码提供独立的 **IO 事务流程图**和 **通用框图**，后者可用于 RTL 结构、验证环境和其他模块关系。
 
 公开下载使用 [v0.2.0](https://github.com/XiaoHui2023/doc-diagrams/releases/tag/v0.2.0)。后续维护沿用这个滚动标签，更新同一发布的离线包和 SHA-256 文件。离线归档的确切构建由提交和 SHA-256 确认。
 
@@ -19,14 +19,14 @@ bin/doc-diagrams flowchart examples/stream-buffer.json --out diagrams
 
 [配置手册](docs/flowchart-config.md) · [AI Agent 维护约定](AGENTS.md) · [参考与审美验收](docs/flowchart-design.md) · [其他图种设计](docs/other-modes.md)
 
-## DUT 整体结构图
+## 通用框图
 
 ```sh
-node bin/doc-diagrams.mjs dut examples/dut-system.json --check
-node bin/doc-diagrams.mjs dut examples/dut-system.json --out diagrams/dut
+node bin/doc-diagrams.mjs block-diagram examples/block-rtl.json --check
+node bin/doc-diagrams.mjs block-diagram examples/block-rtl.json --out diagrams/rtl
 ```
 
-命令输出 `dut.svg` 和 `dut.png`。在配置里写明系统和子模块、边界端口及总线类型。图例位于左上角，每种总线只列一次。[DUT 配置手册](docs/dut-config.md) · [复杂示例](examples/dut-dense.json)
+命令输出 `block-diagram.svg` 和 `block-diagram.png`。RTL 预设使用彩色线路和左上角图例。平台预设使用统一的深蓝灰线条和线旁文字。[框图配置手册](docs/block-diagram-config.md) · [验证环境示例](examples/block-platform.json) · [复杂示例](examples/block-dense.json)
 
 ## 源码运行
 

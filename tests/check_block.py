@@ -1,4 +1,4 @@
-"""Test the DUT command against independently inspected SVG and PNG output."""
+"""Test the block-diagram command against independently inspected SVG and PNG output."""
 import copy
 from itertools import combinations
 import json
@@ -17,9 +17,9 @@ SVG = "{http://www.w3.org/2000/svg}"
 POINT = re.compile(r"[ML](-?[\d.]+) (-?[\d.]+)")
 
 
-def invoke(source, *options, success=True):
+def invoke(source, *options, success=True, command="block-diagram"):
     result = subprocess.run(
-        ["node", str(ROOT / "bin/doc-diagrams.mjs"), "dut", str(source), *map(str, options)],
+        ["node", str(ROOT / "bin/doc-diagrams.mjs"), command, str(source), *map(str, options)],
         encoding="utf-8", capture_output=True, timeout=35,
     )
     assert (result.returncode == 0) == success, (result.stdout, result.stderr)
@@ -46,18 +46,20 @@ def near(a,b):
 
 
 def inspect(out, config, *, removed=()):
-    root = ET.parse(out / "dut.svg").getroot()
-    png = (out / "dut.png").read_bytes()
+    root = ET.parse(out / "block-diagram.svg").getroot()
+    png = (out / "block-diagram.png").read_bytes()
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert struct.unpack(">II", png[16:24]) == tuple(int(root.get(k))*2 for k in ("width","height"))
     assert not list(root.iter(SVG+"title"))
     legend = root.find(".//*[@data-legend='top-left']")
-    plot = root.find(".//*[@data-plot='dut']")
+    show_legend = config.get("legend",config.get("theme")!="platform")
+    plot = root.find(".//*[@data-plot='block-diagram']")
     top = float(re.search(r"translate\([\d.]+ ([\d.]+)\)", plot.get("transform"))[1])
-    assert all(float(t.get("y")) < top for t in legend.iter(SVG+"text"))
+    if legend is not None:
+        assert all(float(t.get("y")) < top for t in legend.iter(SVG+"text"))
     swatches = {
         e.get("data-bus-type"): (e.find(SVG+"path").get("stroke"), "".join(e.find(SVG+"text").itertext()))
-        for e in legend
+        for e in ([] if legend is None else legend)
     }
     groups = {e.get("data-module"): box(e) for e in plot.iter(SVG+"rect") if e.get("data-module")}
     anchors = plot.findall(".//*[@data-port]")
@@ -95,9 +97,13 @@ def inspect(out, config, *, removed=()):
         assert boundary((x,y),groups[module])
         assert [child.tag for child in item] == ([SVG+tags[shape]] if setting and module in compound else [])
     expected = {e["id"]: e for e in config["connections"] if e["id"] not in removed}
-    assert set(swatches) == {e["type"] for e in expected.values()}
+    expected_types = {e["type"] for e in expected.values()} if show_legend else set()
+    assert set(swatches) == expected_types
+    assert (legend is not None) == bool(expected_types)
     print_mode = config.get("lineStyle") == "print"
-    if not print_mode:
+    if not show_legend:
+        assert not plot.findall(".//*[@data-print-key]")
+    elif not print_mode:
         assert len({pair[0] for pair in swatches.values()}) == len(swatches)
         for entry in config["busTypes"]:
             if entry["id"] in swatches:
@@ -115,7 +121,12 @@ def inspect(out, config, *, removed=()):
     for line in plot.findall(".//*[@data-connection]"):
         id_ = line.get("data-connection")
         routes.setdefault(id_, []).append(line)
-        assert line.get("stroke") == swatches[expected[id_]["type"]][0]
+        expected_color = swatches[expected[id_]["type"]][0] if show_legend else config.get("lineColor","#334155").upper()
+        assert line.get("stroke") == expected_color
+        for attribute in ("marker-start","marker-end"):
+            marker = line.get(attribute)
+            if marker:
+                assert root.find(f".//*[@id='{marker[5:-1]}']/{SVG}path").get("fill") == expected_color
     assert set(routes) == set(expected)
     for id_, input_ in expected.items():
         allowed = set()
@@ -135,18 +146,42 @@ def inspect(out, config, *, removed=()):
                 for node, bounds in groups.items():
                     if node not in allowed:
                         assert not crosses(a,b,bounds), (id_,node)
-    assert {e.get("data-connection-label") for e in plot.findall(".//*[@data-connection-label]")} == {
-        e["id"] for e in expected.values() if e.get("label")
+    preset = {"rtl":"none","platform":"type"}
+    mode = config.get("connectionLabels",preset.get(config.get("theme"),"explicit"))
+    names = {entry["id"]:entry["name"] for entry in config["busTypes"]}
+    expected_labels = {} if mode == "none" else {
+        item["id"]: item.get("label",names[item["type"]]).replace(" ","")
+        for item in expected.values() if item.get("label") or mode == "type"
     }
+    labels = {e.get("data-connection-label"):"".join(e.itertext()).replace(" ","")
+              for e in plot.findall(".//*[@data-connection-label]")}
+    assert labels == expected_labels
+    if config.get("theme") == "platform":
+        boxes = []
+        for group in plot.findall(".//*[@data-connection-label]"):
+            text = group.find(SVG+"text")
+            x,y = float(text.get("x")),float(text.get("y"))
+            lines = ["".join(span.itertext()) for span in text.findall(SVG+"tspan")]
+            w = max(sum(14 if ord(char)>127 else 9.5 for char in line) for line in lines)
+            bounds = x-w/2,y-12,x+w/2,y+17*(len(lines)-1)+3
+            boxes.append(bounds)
+            assert bounds[0]>=-16 and bounds[1]>=-16, group.attrib
+            for route in plot.findall(".//*[@data-connection]"):
+                points = [tuple(map(float,p)) for p in POINT.findall(route.get("d"))]
+                assert all(not crosses(a,b,bounds,0) for a,b in zip(points,points[1:])), group.attrib
+        for a,b in combinations(boxes,2):
+            assert a[2]<=b[0] or b[2]<=a[0] or a[3]<=b[1] or b[3]<=a[1], (a,b)
     return root, swatches
 
 
 def test():
-    small_path, dense_path = (ROOT / "examples" / f"dut-{name}.json" for name in ("system","dense"))
+    small_path, dense_path = (ROOT / "examples" / f"block-{name}.json" for name in ("rtl","dense"))
     small, dense = (json.loads(p.read_text(encoding="utf-8")) for p in (small_path,dense_path))
+    platform_path = ROOT / "examples/block-platform.json"
+    platform = json.loads(platform_path.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as directory:
         base = Path(directory)
-        for kind, source, config in [("small",small_path,small),("dense",dense_path,dense)]:
+        for kind, source, config in [("small",small_path,small),("dense",dense_path,dense),("platform",platform_path,platform)]:
             out = base / kind
             invoke(source, "--check")
             invoke(source, "--out", out)
@@ -158,7 +193,26 @@ def test():
             path = base / f"{name}.json"
             path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
             return path
-        default_routes = [e.attrib for e in ET.parse(base/"small"/"dut.svg").getroot().findall(".//*[@data-connection]")]
+        overridden = {**platform,"legend":True,"connectionLabels":"none"}
+        invoke(write(overridden,"override"),"--out",base/"override")
+        inspect(base/"override",overridden)
+        uniform = {**small,"legend":False,"lineColor":"#405065","lineStyle":"print"}
+        invoke(write(uniform,"uniform"),"--out",base/"uniform")
+        inspect(base/"uniform",uniform)
+        invalid_color = write({**platform,"lineColor":"#F0F0F0"},"low-contrast")
+        assert "/lineColor" in invoke(invalid_color,"--check",success=False).stderr
+        old = {**small,"kind":"dut"}
+        old.pop("theme")
+        old["connections"] = [dict(item) for item in old["connections"]]
+        old["connections"][1]["label"] = "旧配置"
+        old_source = write(old,"old")
+        invoke(old_source,"--out",base/"legacy",command="dut")
+        root = ET.parse(base/"legacy/dut.svg").getroot()
+        assert "旧配置" in "".join(root.find(".//*[@data-connection-label='ingress_request']").itertext())
+        assert (base/"legacy/dut.png").is_file()
+        invoke(old_source,"--out",base/"migrated")
+        inspect(base/"migrated",old)
+        default_routes = [e.attrib for e in ET.parse(base/"small"/"block-diagram.svg").getroot().findall(".//*[@data-connection]")]
         for name,setting in [
             ("disabled",False),("square",True),("circle",{"shape":"circle"}),
             ("diamond",{"shape":"diamond"}),
@@ -168,15 +222,15 @@ def test():
             invoke(write(cfg,name),"--out",base/name)
             r,_ = inspect(base/name,cfg)
             assert [e.attrib for e in r.findall(".//*[@data-connection]")] == default_routes
-            same_png = (base/name/"dut.png").read_bytes() == (base/"small"/"dut.png").read_bytes()
+            same_png = (base/name/"block-diagram.png").read_bytes() == (base/"small"/"block-diagram.png").read_bytes()
             assert same_png == (not setting)
 
-        base_dense = base/"dense"/"dut.svg"
+        base_dense = base/"dense"/"block-diagram.svg"
         def colors(file):
             return {e.get("data-bus-type"):e.find(SVG+"path").get("stroke") for e in ET.parse(file).getroot().findall(".//*[@data-bus-type]")}
         reordered = {**dense,"busTypes":list(reversed(dense["busTypes"]))}
         invoke(write(reordered,"reordered"),"--out",base/"reordered","--format","svg")
-        assert colors(base_dense) == colors(base/"reordered"/"dut.svg")
+        assert colors(base_dense) == colors(base/"reordered"/"block-diagram.svg")
         seeded = {"colorSeed":23,**dense}
         seeded["busTypes"] = [dict(item) for item in dense["busTypes"]]
         seeded["busTypes"][0]["color"] = "#0B7468"
@@ -184,8 +238,8 @@ def test():
         _,colored = inspect(base/"seeded",seeded)
         assert colored[seeded["busTypes"][0]["id"]][0] == "#0B7468"
         invoke(write({**seeded,"colorSeed":24},"new-seed"),"--out",base/"new-seed","--format","svg")
-        assert colors(base/"new-seed"/"dut.svg") != colors(base/"seeded"/"dut.svg")
-        assert colors(base/"new-seed"/"dut.svg")[seeded["busTypes"][0]["id"]] == "#0B7468"
+        assert colors(base/"new-seed"/"block-diagram.svg") != colors(base/"seeded"/"block-diagram.svg")
+        assert colors(base/"new-seed"/"block-diagram.svg")[seeded["busTypes"][0]["id"]] == "#0B7468"
         for name,setting,location in [
             ("invalid-shape",{"shape":"ellipse"},"/boundaryMarkers"),
             ("flat-polygon",{"shape":"polygon","points":[[-1,0],[0,0],[1,0]]},"/boundaryMarkers/points"),
@@ -211,6 +265,7 @@ def test():
         assert 16*720/int(folded_root.get("width")) >= 12
 
         edited = copy.deepcopy(small)
+        edited["connectionLabels"] = "explicit"
         edited["connections"][4]["label"] = "读回資料𣎴"
         edited["connections"].append({"id":"bidirectional", "type":"data", "from":"host","to":"sink","direction":"bidirectional"})
         invoke(write(edited,"labels"), "--out", base/"labels")
@@ -222,8 +277,8 @@ def test():
         assert "读回資料𣎴" in "".join(r.find(".//*[@data-connection-label='output_data']").itertext())
 
         for name, changed, location in [
-            ("unknown-port", {"from": "dut:unknown"}, "/connections/0/from"),
-            ("reversed-port", {"to": "dut:data_out"}, "/connections/0/to"),
+            ("unknown-port", {"from": "system:unknown"}, "/connections/0/from"),
+            ("reversed-port", {"to": "system:data_out"}, "/connections/0/to"),
             ("unknown-type", {"type": "absent"}, "/connections/0/type"),
             ("bad-label", {"label": "request\x01"}, "/connections/0/label"),
         ]:
@@ -239,7 +294,7 @@ def test():
         invoke(small_path, "--out", base/"only-png", "--format", "png")
         assert set(p.suffix for p in (base/"only-svg").iterdir()) == {".svg"}
         assert set(p.suffix for p in (base/"only-png").iterdir()) == {".png"}
-    print("DUT config, nested and folded geometry, fixed endpoints, 13-color legend, print keys, labels, formats and invalid inputs verified.")
+    print("Block diagram config, nested and folded geometry, fixed endpoints, 13-color legend, print keys, labels, formats and invalid inputs verified.")
 
 
 if __name__ == "__main__":

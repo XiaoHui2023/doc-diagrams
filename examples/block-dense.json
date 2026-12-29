@@ -1,14 +1,14 @@
 {
   "version": 1,
-  "kind": "dut",
+  "kind": "block-diagram",
   "modules": [
     {
       "id": "host",
       "name": "主机接口"
     },
     {
-      "id": "dut",
-      "name": "包处理 DUT",
+      "id": "system",
+      "name": "包处理系统",
       "ports": [
         {
           "id": "request_in",
@@ -195,13 +195,13 @@
       "id": "external_in",
       "type": "request",
       "from": "host",
-      "to": "dut:request_in",
+      "to": "system:request_in",
       "role": "main"
     },
     {
-      "id": "dut_in",
+      "id": "system_in",
       "type": "request",
-      "from": "dut:request_in",
+      "from": "system:request_in",
       "to": "ingress:request_in",
       "role": "main"
     },
@@ -346,16 +346,16 @@
       "role": "main"
     },
     {
-      "id": "dut_out",
+      "id": "system_out",
       "type": "result",
       "from": "emit",
-      "to": "dut:result_out",
+      "to": "system:result_out",
       "role": "main"
     },
     {
       "id": "external_out",
       "type": "result",
-      "from": "dut:result_out",
+      "from": "system:result_out",
       "to": "sink",
       "role": "main"
     }

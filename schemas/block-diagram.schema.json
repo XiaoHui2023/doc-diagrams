@@ -5,7 +5,11 @@
   "required": ["version", "kind", "modules", "busTypes", "connections"],
   "properties": {
     "version": {"const": 1},
-    "kind": {"const": "dut"},
+    "kind": {"const": "block-diagram"},
+    "theme": {"enum": ["rtl", "platform"]},
+    "legend": {"type": "boolean"},
+    "lineColor": {"$ref": "#/definitions/color"},
+    "connectionLabels": {"enum": ["none", "explicit", "type"]},
     "direction": {"enum": ["right", "down"]},
     "lineStyle": {"enum": ["color", "print"]},
     "colorSeed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
