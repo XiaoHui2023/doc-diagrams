@@ -126,7 +126,8 @@ def inspect(out, config, *, removed=()):
         for attribute in ("marker-start","marker-end"):
             marker = line.get(attribute)
             if marker:
-                assert root.find(f".//*[@id='{marker[5:-1]}']/{SVG}path").get("fill") == expected_color
+                head = root.find(f".//*[@id='{marker[5:-1]}']/{SVG}path")
+                assert (head.get("stroke") if head.get("fill") == "none" else head.get("fill")) == expected_color
     assert set(routes) == set(expected)
     for id_, input_ in expected.items():
         allowed = set()

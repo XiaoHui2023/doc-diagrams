@@ -35,7 +35,7 @@ def verify():
                    "/tmp/block-rtl/block-diagram.svg", "/tmp/block-rtl/block-diagram.png",
                    "/tmp/block-platform/block-diagram.svg", "/tmp/block-platform/block-diagram.png",
                    "/tmp/block-dense/block-diagram.svg", "/tmp/block-dense/block-diagram.png",
-                   "/tmp/style-dark/block-diagram.png", "/tmp/style-publication/block-diagram.png", archive_sha):
+                   "/tmp/style-outline/block-diagram.png", "/tmp/style-publication/block-diagram.png", archive_sha):
         require(marker in log, f"offline evidence missing {marker}")
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     top = f"doc-diagrams-{version}-linux-x86_64"

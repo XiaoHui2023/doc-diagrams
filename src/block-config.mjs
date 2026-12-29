@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import Ajv from 'ajv';
 import { contrastRatio } from './block-colors.mjs';
-import { resolveBlockStyle, styleNames } from './block-styles.mjs';
+import { lightPageSurfaces, resolveBlockStyle, styleNames } from './block-styles.mjs';
 
 const schema = JSON.parse(await readFile(new URL('../schemas/block-diagram.schema.json', import.meta.url), 'utf8'));
 const validate = new Ajv({ allErrors: true }).compile(schema);
@@ -27,7 +27,7 @@ function visibleText(value, field) {
 }
 
 function buildModel(config) {
-  if (config.style && !styleNames.includes(config.style)) {
+  if (config.style && config.style !== 'dark' && !styleNames.includes(config.style)) {
     throw new Error(`/style: unknown visual style "${config.style}" (choose ${styleNames.join(', ')})`);
   }
   const style = resolveBlockStyle(config.style,config.visual,config.lineStyle);
@@ -37,7 +37,7 @@ function buildModel(config) {
     connectionLabels: config.connectionLabels ?? preset?.connectionLabels ?? 'explicit',
     lineColor: (config.lineColor ?? style.lineColor).toUpperCase()
   };
-  const surfaces = new Set([style.background,style.systemFill,style.subsystemFill,style.moduleFill]);
+  const surfaces = new Set([...lightPageSurfaces,...[style.systemFill,style.subsystemFill,style.moduleFill].filter(fill => fill !== 'none')]);
   const points = config.boundaryMarkers?.points;
   if (points) {
     const twiceArea = points.reduce((sum, [x,y], index) => {
@@ -50,7 +50,7 @@ function buildModel(config) {
   function readModules(items, field, ancestors = [], folded) {
     for (const [index, input] of items.entries()) {
       const location = `${field}/${index}`;
-      if (input.fill && !style.monochrome) {
+      if (input.fill && input.fill !== 'none' && !style.monochrome) {
         if (contrastRatio(input.fill,style.textColor) < 4.5) {
           throw new Error(`${location}/fill: group fill needs 4.5:1 text contrast`);
         }

@@ -4,16 +4,18 @@ const elk = new ELK();
 const rootId = '$block-root';
 const moduleId = id => `m:${id}`;
 const sideOrder = ['north', 'east', 'south', 'west'];
+const swappedSide = {north:'west',east:'south',south:'east',west:'north'};
 
-function portList(module) {
+function portList(module,sideways) {
+  const sideOf = port => sideways ? port.side : swappedSide[port.side];
   return sideOrder.flatMap(side => {
-    const matching = [...module.ports.values()].filter(port => port.side === side);
+    const matching = [...module.ports.values()].filter(port => sideOf(port) === side);
     if (side === 'south' || side === 'west') matching.reverse();
     return matching;
   }).map((port, index) => ({
     id: `p:${module.id}:${port.id}`,
     width: 0, height: 0,
-    layoutOptions: { 'elk.port.side': port.side.toUpperCase(), 'elk.port.index': String(index) }
+    layoutOptions: { 'elk.port.side': sideOf(port).toUpperCase(), 'elk.port.index': String(index) }
   }));
 }
 
@@ -23,10 +25,27 @@ function commonOwner(source, target) {
   return source.ancestors.findLast(id => target.ancestors.includes(id));
 }
 
+// ELK's native downward layout can return diagonal sections across nested groups.
+// Reflect the rightward layout over the x=y axis so every section retains its orthogonality.
+function swapAxes(node) {
+  [node.x,node.y] = [node.y,node.x];
+  [node.width,node.height] = [node.height,node.width];
+  for (const port of node.ports ?? []) [port.x,port.y] = [port.y,port.x];
+  for (const edge of node.edges ?? []) {
+    for (const section of edge.sections ?? []) {
+      for (const point of [section.startPoint,...(section.bendPoints ?? []),section.endPoint]) {
+        [point.x,point.y] = [point.y,point.x];
+      }
+    }
+  }
+  for (const child of node.children ?? []) swapAxes(child);
+}
+
 export async function layoutBlock(model, labelSpacing = 1) {
   const style = model.style;
   const labelSize = style.connectionText.size;
-  const texts = new Map([...model.connections.values()].map(edge => [edge.id,style.wrap(edge.label,labelSize,190)]));
+  const {nodeGap,layerGap,groupPadding,moduleMinWidth,labelMaxWidth} = style.layout;
+  const texts = new Map([...model.connections.values()].map(edge => [edge.id,style.wrap(edge.label,labelSize,labelMaxWidth)]));
   let labelWidth = 0;
   let labelHeight = 0;
   for (const lines of texts.values()) {
@@ -35,23 +54,26 @@ export async function layoutBlock(model, labelSpacing = 1) {
     labelHeight = Math.max(labelHeight,lines.length*(labelSize+4));
   }
   const sideways = model.config.direction !== 'down';
-  const spacing = labelWidth ? {
-    'elk.layered.spacing.nodeNodeBetweenLayers': String(Math.ceil(labelSpacing*(sideways ? labelWidth+24 : labelHeight+26))),
-    'elk.spacing.nodeNode': String(Math.ceil(labelSpacing*(sideways ? labelHeight+18 : labelWidth+22))),
-    'elk.spacing.edgeEdge': String(Math.ceil(labelSpacing*(labelHeight+7)))
-  } : {};
+  const spacing = {
+    'elk.spacing.nodeNode': String(nodeGap),
+    'elk.layered.spacing.nodeNodeBetweenLayers': String(layerGap),
+    'elk.spacing.edgeEdge': '12',
+    ...(labelWidth ? {
+      'elk.layered.spacing.nodeNodeBetweenLayers': String(Math.ceil(Math.max(layerGap,labelSpacing*(sideways ? labelWidth+24 : labelHeight+26)))),
+      'elk.spacing.nodeNode': String(Math.ceil(Math.max(nodeGap,labelSpacing*(sideways ? labelHeight+18 : labelWidth+22)))),
+      'elk.spacing.edgeEdge': String(Math.ceil(labelSpacing*(labelHeight+7)))
+    } : {})
+  };
   const graph = {
     id: rootId,
     layoutOptions: {
       'elk.algorithm': 'layered',
-      'elk.direction': (model.config.direction ?? 'right').toUpperCase(),
+      'elk.direction': 'RIGHT',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.layered.mergeEdges': 'false',
-      'elk.spacing.edgeEdge': '12',
       'elk.spacing.edgeNode': '13',
       'elk.layered.spacing.edgeNodeBetweenLayers': '13',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '40',
       ...spacing,
       'elk.padding': '[top=0,left=0,bottom=0,right=0]'
     },
@@ -64,13 +86,14 @@ export async function layoutBlock(model, labelSpacing = 1) {
     const {size,weight} = module.modules ? style.systemText : style.moduleText;
     const expanded = module.modules && !module.collapsed;
     const lines = style.wrap(module.name,size,expanded ? 320 : 210);
-    const ports = portList(module);
-    const width = Math.ceil(Math.max(110, ...lines.map(line => style.measure(line,size) + 28)));
+    const ports = portList(module,sideways);
+    const width = Math.ceil(Math.max(moduleMinWidth, ...lines.map(line => style.measure(line,size) + 28)));
     const rowHeight = size + 4;
+    const height = Math.max(48, lines.length * rowHeight + 19);
     const node = {
       id: moduleId(module.id),
-      width,
-      height: Math.max(48, lines.length * rowHeight + 19),
+      width: sideways ? width : height,
+      height: sideways ? height : width,
       ports,
       layoutOptions: {}
     };
@@ -79,9 +102,13 @@ export async function layoutBlock(model, labelSpacing = 1) {
       node.children = [];
       node.edges = [];
       Object.assign(node.layoutOptions,spacing);
-      node.layoutOptions['elk.padding'] = `[top=${lines.length * rowHeight + 21},left=18,bottom=${Math.max(18,labelHeight+9)},right=18]`;
+      const top = lines.length * rowHeight + groupPadding + 3;
+      const bottom = Math.max(groupPadding,labelHeight+9);
+      node.layoutOptions['elk.padding'] = sideways
+        ? `[top=${top},left=${groupPadding},bottom=${bottom},right=${groupPadding}]`
+        : `[top=${groupPadding},left=${top},bottom=${groupPadding},right=${bottom}]`;
       node.layoutOptions['elk.nodeSize.constraints'] = 'MINIMUM_SIZE';
-      node.layoutOptions['elk.nodeSize.minimum'] = `(${width},${node.height})`;
+      node.layoutOptions['elk.nodeSize.minimum'] = `(${node.width},${node.height})`;
     }
     graphNodes.set(module.id, node);
     headings.set(node.id, { module, lines, size, weight, rowHeight, expanded });
@@ -113,7 +140,9 @@ export async function layoutBlock(model, labelSpacing = 1) {
   }
 
   try {
-    return { graph: await elk.layout(graph), headings, connections };
+    const result = await elk.layout(graph);
+    if (!sideways) swapAxes(result);
+    return { graph: result, headings, connections };
   } catch (error) {
     throw new Error(`Block diagram layout could not place the configured module hierarchy: ${error.message}`, { cause: error });
   }

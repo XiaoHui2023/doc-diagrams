@@ -18,7 +18,7 @@ bin/doc-diagrams block-diagram examples/block-dense.json --out diagrams/dense --
 
 预设只影响出图样式。所有模块层级、端口和连接字段都通用。可分别覆盖 `legend`、`lineColor` 和 `connectionLabels`，例如将平台预设的线色设为 `#36515A`。没有指定预设时，默认保留彩色图例，只显示显式写入的线旁文字。已有旧版 JSON 可直接交给通用命令，获得通用文件名。
 
-用 `style` 可搭配九种视觉风格，再通过 `visual` 单独调整字体、字号、线宽、箭头、边框与填色。[美术风格配置与完整示例](block-diagram-styles.md)
+用 `style` 可选择九种浅色文档风格。画布保持透明。通过 `visual` 调整布局间距、字体、字号、线宽、箭头、图例尺寸、边框与局部填色。[美术风格配置与完整示例](block-diagram-styles.md)
 
 ## 从小配置开始
 

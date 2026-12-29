@@ -46,6 +46,7 @@
     "id": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$", "maxLength": 128},
     "name": {"type": "string", "pattern": "\\S", "maxLength": 240},
     "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "fill": {"anyOf": [{"$ref": "#/definitions/color"}, {"const": "none"}]},
     "textStyle": {
       "type": "object",
       "additionalProperties": false,
@@ -59,12 +60,14 @@
       "additionalProperties": false,
       "properties": {
         "font": {"enum": ["noto-sans", "roboto", "plex-mono"]},
-        "background": {"$ref": "#/definitions/color"},
-        "systemFill": {"$ref": "#/definitions/color"},
-        "subsystemFill": {"$ref": "#/definitions/color"},
-        "moduleFill": {"$ref": "#/definitions/color"},
+        "background": {"anyOf": [{"$ref": "#/definitions/color"}, {"const": "transparent"}]},
+        "systemFill": {"$ref": "#/definitions/fill"},
+        "subsystemFill": {"$ref": "#/definitions/fill"},
+        "moduleFill": {"$ref": "#/definitions/fill"},
         "textColor": {"$ref": "#/definitions/color"},
         "borderColor": {"$ref": "#/definitions/color"},
+        "systemBorderColor": {"$ref": "#/definitions/color"},
+        "moduleBorderColor": {"$ref": "#/definitions/color"},
         "lineColor": {"$ref": "#/definitions/color"},
         "palette": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/color"}},
         "lineWidth": {"type": "number", "minimum": 0.8, "maximum": 6},
@@ -74,6 +77,23 @@
         "moduleBorderWidth": {"type": "number", "minimum": 0.6, "maximum": 5},
         "systemRadius": {"type": "number", "minimum": 0, "maximum": 28},
         "moduleRadius": {"type": "number", "minimum": 0, "maximum": 24},
+        "arrowHead": {"enum": ["filled", "open"]},
+        "lineJoin": {"enum": ["round", "miter"]},
+        "legendColumns": {"type": "integer", "minimum": 1, "maximum": 12},
+        "legendSwatchWidth": {"type": "integer", "minimum": 12, "maximum": 48},
+        "boundaryMarkerSize": {"type": "number", "minimum": 4, "maximum": 14},
+        "layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "margin": {"type": "integer", "minimum": 12, "maximum": 48},
+            "nodeGap": {"type": "integer", "minimum": 12, "maximum": 80},
+            "layerGap": {"type": "integer", "minimum": 20, "maximum": 180},
+            "groupPadding": {"type": "integer", "minimum": 12, "maximum": 48},
+            "moduleMinWidth": {"type": "integer", "minimum": 72, "maximum": 260},
+            "labelMaxWidth": {"type": "integer", "minimum": 90, "maximum": 380}
+          }
+        },
         "systemText": {"$ref": "#/definitions/textStyle"},
         "moduleText": {"$ref": "#/definitions/textStyle"},
         "connectionText": {"$ref": "#/definitions/textStyle"},
@@ -89,7 +109,7 @@
       "properties": {
         "id": {"$ref": "#/definitions/id"},
         "name": {"$ref": "#/definitions/name"},
-        "fill": {"$ref": "#/definitions/color"},
+        "fill": {"$ref": "#/definitions/fill"},
         "collapsed": {"type": "boolean"},
         "ports": {"type": "array", "items": {"$ref": "#/definitions/port"}},
         "modules": {"type": "array", "minItems": 1, "items": {"$ref": "#/definitions/module"}}

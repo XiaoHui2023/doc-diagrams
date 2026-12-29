@@ -1,7 +1,7 @@
 const overlap = (a,b) => a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y;
 const rect = (x,y,width,height) => ({x,y,right:x+width,bottom:y+height});
 
-function clearances(nodes, lines) {
+function clearances(nodes, lines, style) {
   const obstacles = [];
   for (const {node,at,expanded,lines:headings,rowHeight} of nodes) {
     const {x,y} = at;
@@ -12,7 +12,7 @@ function clearances(nodes, lines) {
     }
     obstacles.push(
       rect(x-2,y-2,4,height+4), rect(x+width-2,y-2,4,height+4),
-      rect(x-2,y-2,width+4,headings.length*rowHeight+18), rect(x-2,y+height-2,width+4,4)
+      rect(x-2,y-2,width+4,headings.length*rowHeight+style.layout.groupPadding), rect(x-2,y+height-2,width+4,4)
     );
   }
   for (const {segments} of lines) {
@@ -51,7 +51,7 @@ export function placeBlockLabels(nodes,lines,width,height,style) {
     routes.set(edge.id,route);
   }
   if (!routes.size) return {labels:[],collisions:0};
-  const obstacles = clearances(nodes,lines);
+  const obstacles = clearances(nodes,lines,style);
   const plot = rect(-12,-12,width+24,height+24);
   const fontSize = style.connectionText.size;
   const leading = fontSize+4;
