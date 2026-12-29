@@ -1,5 +1,4 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { textWidth, wrap } from './diagram-text.mjs';
 
 const elk = new ELK();
 const rootId = '$block-root';
@@ -25,13 +24,15 @@ function commonOwner(source, target) {
 }
 
 export async function layoutBlock(model, labelSpacing = 1) {
-  const texts = new Map([...model.connections.values()].map(edge => [edge.id,wrap(edge.label,14,190)]));
+  const style = model.style;
+  const labelSize = style.connectionText.size;
+  const texts = new Map([...model.connections.values()].map(edge => [edge.id,style.wrap(edge.label,labelSize,190)]));
   let labelWidth = 0;
   let labelHeight = 0;
   for (const lines of texts.values()) {
     if (!lines.length) continue;
-    labelWidth = Math.max(labelWidth,...lines.map(line => textWidth(line,14)));
-    labelHeight = Math.max(labelHeight,lines.length*18);
+    labelWidth = Math.max(labelWidth,...lines.map(line => style.measure(line,labelSize)));
+    labelHeight = Math.max(labelHeight,lines.length*(labelSize+4));
   }
   const sideways = model.config.direction !== 'down';
   const spacing = labelWidth ? {
@@ -60,12 +61,12 @@ export async function layoutBlock(model, labelSpacing = 1) {
   const headings = new Map();
   for (const module of model.modules.values()) {
     if (module.folded) continue;
-    const size = module.modules ? 17 : 16;
-    const lines = wrap(module.name, size, 210);
-    const ports = portList(module);
-    const width = Math.ceil(Math.max(110, ...lines.map(line => textWidth(line, size) + 28)));
-    const rowHeight = size + 4;
+    const {size,weight} = module.modules ? style.systemText : style.moduleText;
     const expanded = module.modules && !module.collapsed;
+    const lines = style.wrap(module.name,size,expanded ? 320 : 210);
+    const ports = portList(module);
+    const width = Math.ceil(Math.max(110, ...lines.map(line => style.measure(line,size) + 28)));
+    const rowHeight = size + 4;
     const node = {
       id: moduleId(module.id),
       width,
@@ -83,7 +84,7 @@ export async function layoutBlock(model, labelSpacing = 1) {
       node.layoutOptions['elk.nodeSize.minimum'] = `(${width},${node.height})`;
     }
     graphNodes.set(module.id, node);
-    headings.set(node.id, { module, lines, size, rowHeight, expanded });
+    headings.set(node.id, { module, lines, size, weight, rowHeight, expanded });
     const parent = graphNodes.get(module.ancestors.at(-1)) ?? graph;
     parent.children.push(node);
   }

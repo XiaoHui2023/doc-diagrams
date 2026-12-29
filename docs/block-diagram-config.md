@@ -18,6 +18,8 @@ bin/doc-diagrams block-diagram examples/block-dense.json --out diagrams/dense --
 
 预设只影响出图样式。所有模块层级、端口和连接字段都通用。可分别覆盖 `legend`、`lineColor` 和 `connectionLabels`，例如将平台预设的线色设为 `#36515A`。没有指定预设时，默认保留彩色图例，只显示显式写入的线旁文字。已有旧版 JSON 可直接交给通用命令，获得通用文件名。
 
+用 `style` 可搭配九种视觉风格，再通过 `visual` 单独调整字体、字号、线宽、箭头、边框与填色。[美术风格配置与完整示例](block-diagram-styles.md)
+
 ## 从小配置开始
 
 ```json
@@ -55,10 +57,10 @@ bin/doc-diagrams block-diagram examples/block-dense.json --out diagrams/dense --
 | `connections` | 每条连接声明独立 ID、总线类型及起止端点。`direction` 默认 `forward`，设为 `bidirectional` 时在两端画方向标记。需要控制主路径时可给对应连接设 `role: "main"`。 |
 | `label` 和 `width` | `label` 是连接实例名称，按出图选项显示。同类型的多路连接需要消歧时，可以只给其中一条指定名称。端口、类型及连接可声明位宽，已声明的位宽须一致。位宽和载荷说明留在配置或接口文档。 |
 | `legend` | `true` 显示左上图例，`false` 关闭图例并将所有线路、箭头和分支点统一为 `lineColor`。 |
-| `lineColor` | 图例关闭时的统一线色，默认深蓝灰 `#334155`。使用六位十六进制色值，相对亮度至多 0.22。 |
+| `lineColor` | 图例关闭时的统一线色，经典风格默认深蓝灰 `#334155`。使用六位十六进制色值，并与图面底色满足 3:1 对比度。 |
 | `connectionLabels` | `none` 隐藏线旁文字，`explicit` 只显示配置中的 `label`，`type` 优先显示 `label`，省略时用类型名。 |
 | `direction` | 自动布局方向，默认为 `right`，另支持 `down`。 |
-| `lineStyle` | 默认 `color`。灰度稿可设为 `print`。图例开启时生成黑色线路与编号，关闭时沿用统一线色，省略编号。 |
+| `lineStyle` | 大多数风格默认 `color`，出版风格默认 `print`。打印时，图例开启会显示黑色线路与编号，图例关闭则沿用统一线色并省略编号。 |
 | `boundaryMarkers` | 默认 `false`，示例均关闭。设为 `true` 在系统或子系统的已连接具名边界端口画小方块。可改为 `{"shape":"circle"}`、`{"shape":"diamond"}` 或自定义多边形。 |
 | `colorSeed` | 可选的非负 32 位整数。设为不同值可重新分配自动颜色，同一配置重复生成时可复现。显式 `color` 优先。 |
 

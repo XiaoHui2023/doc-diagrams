@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "kind": "block-diagram",
+  "theme": "rtl",
+  "modules": [
+    {
+      "id": "host",
+      "name": "请求发起端"
+    },
+    {
+      "id": "system",
+      "name": "数据搬运系统 Data Hub",
+      "ports": [
+        {
+          "id": "request_in",
+          "direction": "in",
+          "side": "west"
+        },
+        {
+          "id": "data_out",
+          "direction": "out",
+          "side": "east"
+        }
+      ],
+      "modules": [
+        {
+          "id": "ingress",
+          "name": "请求解析 RX"
+        },
+        {
+          "id": "buffer",
+          "name": "数据缓冲"
+        },
+        {
+          "id": "output",
+          "name": "输出格式化 TX"
+        },
+        {
+          "id": "scheduler",
+          "name": "调度控制"
+        }
+      ]
+    },
+    {
+      "id": "sink",
+      "name": "数据接收端"
+    }
+  ],
+  "busTypes": [
+    {
+      "id": "request",
+      "name": "请求总线"
+    },
+    {
+      "id": "data",
+      "name": "数据总线"
+    },
+    {
+      "id": "control",
+      "name": "控制总线"
+    },
+    {
+      "id": "status",
+      "name": "状态总线"
+    }
+  ],
+  "connections": [
+    {
+      "id": "host_request",
+      "type": "request",
+      "from": "host",
+      "to": "system:request_in",
+      "role": "main",
+      "label": "读请求"
+    },
+    {
+      "id": "ingress_request",
+      "type": "request",
+      "from": "system:request_in",
+      "to": "ingress",
+      "role": "main"
+    },
+    {
+      "id": "buffer_request",
+      "type": "request",
+      "from": "ingress",
+      "to": "buffer",
+      "role": "main"
+    },
+    {
+      "id": "buffer_data",
+      "type": "data",
+      "from": "buffer",
+      "to": "output",
+      "role": "main",
+      "label": "载荷"
+    },
+    {
+      "id": "output_data",
+      "type": "data",
+      "from": "output",
+      "to": "system:data_out",
+      "role": "main"
+    },
+    {
+      "id": "sink_data",
+      "type": "data",
+      "from": "system:data_out",
+      "to": "sink",
+      "role": "main"
+    },
+    {
+      "id": "buffer_control",
+      "type": "control",
+      "from": "scheduler",
+      "to": "buffer",
+      "label": "调度"
+    },
+    {
+      "id": "output_status",
+      "type": "status",
+      "from": "output",
+      "to": "scheduler",
+      "label": "回报"
+    }
+  ],
+  "connectionLabels": "explicit",
+  "style": "publication"
+}

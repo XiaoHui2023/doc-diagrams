@@ -60,6 +60,14 @@ unshare --net -- /bin/bash -euc '
       [ -s \"/tmp/\$example/block-diagram.svg\" ]
       [ -s \"/tmp/\$example/block-diagram.png\" ]
     done
+    for config in /check/\$BUNDLE/examples/styles/*.json; do
+      [ -f \"\$config\" ]
+      style=\${config##*/}
+      folder=\"/tmp/style-\${style%.json}\"
+      \"\$tool\" block-diagram \"\$config\" --out \"\$folder\"
+      [ -s \"\$folder/block-diagram.svg\" ]
+      [ -s \"\$folder/block-diagram.png\" ]
+    done
     if \"\$tool\" block-diagram \"\$sample\" --out /tmp/wrong-mode; then exit 1; fi
     [ ! -e /tmp/wrong-mode ]
   "
@@ -73,6 +81,10 @@ done
 for example in block-rtl block-platform block-dense; do
   mkdir -p -- "$evidence/$example"
   cp -- "$stage/tmp/$example/block-diagram."{svg,png} "$evidence/$example/"
+done
+for style in "$stage"/tmp/style-*; do
+  install -d -- "$evidence/${style##*/}"
+  cp -- "$style"/block-diagram.{svg,png} "$evidence/${style##*/}/"
 done
 { echo "archive SHA-256:"; sha256sum "$release"; } >> "$evidence/offline.log"
 cat "$evidence/offline.log"

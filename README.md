@@ -26,7 +26,7 @@ node bin/doc-diagrams.mjs block-diagram examples/block-rtl.json --check
 node bin/doc-diagrams.mjs block-diagram examples/block-rtl.json --out diagrams/rtl
 ```
 
-命令输出 `block-diagram.svg` 和 `block-diagram.png`。RTL 预设使用彩色线路和左上角图例。平台预设使用统一的深蓝灰线条和线旁文字。[框图配置手册](docs/block-diagram-config.md) · [验证环境示例](examples/block-platform.json) · [复杂示例](examples/block-dense.json)
+命令输出 `block-diagram.svg` 和 `block-diagram.png`。RTL 预设使用彩色线路和左上角图例。平台预设使用统一的深蓝灰线条和线旁文字。[框图配置手册](docs/block-diagram-config.md) · [九套美术风格](docs/block-diagram-styles.md) · [验证环境示例](examples/block-platform.json) · [复杂示例](examples/block-dense.json)
 
 ## 源码运行
 

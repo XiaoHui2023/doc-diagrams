@@ -13,16 +13,17 @@ export function n(value) {
   return Number(value.toFixed(2));
 }
 
-export function textWidth(value, size) {
+export function textWidth(value, size, fixedWidth = false) {
   return Array.from(value).reduce((sum, char) => {
     if (/\p{Script=Han}|[\u3000-\u30ff\uff00-\uffef]/u.test(char)) return sum + size;
+    if (fixedWidth) return sum + 0.62 * size;
     if ('ilmI .:,|!'.includes(char)) return sum + 0.39 * size;
     if ('MW@%O'.includes(char)) return sum + 0.91 * size;
     return sum + 0.65 * size;
   }, 0);
 }
 
-export function wrap(value, size, limit) {
+export function wrap(value, size, limit, fixedWidth = false) {
   if (!value) return [];
   if (/\p{Script=Han}/u.test(value)) {
     const chunks = [];
@@ -33,11 +34,11 @@ export function wrap(value, size, limit) {
         chunks.push(segment);
       }
     }
-    if (chunks.every(chunk => textWidth(chunk, size) <= limit)) {
+    if (chunks.every(chunk => textWidth(chunk, size, fixedWidth) <= limit)) {
       const lines = [];
       let line = '';
       for (const chunk of chunks) {
-        if (line && textWidth(line + chunk.trimEnd(), size) > limit) {
+        if (line && textWidth(line + chunk.trimEnd(), size, fixedWidth) > limit) {
           lines.push(line.trimEnd());
           line = '';
         }
@@ -50,7 +51,7 @@ export function wrap(value, size, limit) {
   const lines = [];
   let line = '';
   for (const char of value.trim()) {
-    if (line && textWidth(line + char, size) > limit) {
+    if (line && textWidth(line + char, size, fixedWidth) > limit) {
       const space = line.lastIndexOf(' ');
       if (space > line.length / 2 && char !== ' ') {
         lines.push(line.slice(0, space));

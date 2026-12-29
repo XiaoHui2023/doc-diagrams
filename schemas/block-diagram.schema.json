@@ -7,6 +7,8 @@
     "version": {"const": 1},
     "kind": {"const": "block-diagram"},
     "theme": {"enum": ["rtl", "platform"]},
+    "style": {"type": "string", "minLength": 1},
+    "visual": {"$ref": "#/definitions/visual"},
     "legend": {"type": "boolean"},
     "lineColor": {"$ref": "#/definitions/color"},
     "connectionLabels": {"enum": ["none", "explicit", "type"]},
@@ -44,6 +46,40 @@
     "id": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$", "maxLength": 128},
     "name": {"type": "string", "pattern": "\\S", "maxLength": 240},
     "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "textStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": {"type": "integer", "minimum": 9, "maximum": 48},
+        "weight": {"enum": [400, 700]}
+      }
+    },
+    "visual": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "font": {"enum": ["noto-sans", "roboto", "plex-mono"]},
+        "background": {"$ref": "#/definitions/color"},
+        "systemFill": {"$ref": "#/definitions/color"},
+        "subsystemFill": {"$ref": "#/definitions/color"},
+        "moduleFill": {"$ref": "#/definitions/color"},
+        "textColor": {"$ref": "#/definitions/color"},
+        "borderColor": {"$ref": "#/definitions/color"},
+        "lineColor": {"$ref": "#/definitions/color"},
+        "palette": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/definitions/color"}},
+        "lineWidth": {"type": "number", "minimum": 0.8, "maximum": 6},
+        "arrowLength": {"type": "number", "minimum": 4, "maximum": 22},
+        "arrowWidth": {"type": "number", "minimum": 4, "maximum": 20},
+        "systemBorderWidth": {"type": "number", "minimum": 0.6, "maximum": 5},
+        "moduleBorderWidth": {"type": "number", "minimum": 0.6, "maximum": 5},
+        "systemRadius": {"type": "number", "minimum": 0, "maximum": 28},
+        "moduleRadius": {"type": "number", "minimum": 0, "maximum": 24},
+        "systemText": {"$ref": "#/definitions/textStyle"},
+        "moduleText": {"$ref": "#/definitions/textStyle"},
+        "connectionText": {"$ref": "#/definitions/textStyle"},
+        "legendText": {"$ref": "#/definitions/textStyle"}
+      }
+    },
     "width": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
     "endpoint": {"type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(?::[A-Za-z0-9_][A-Za-z0-9_.-]*)?$", "maxLength": 257},
     "module": {

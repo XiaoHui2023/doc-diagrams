@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import Ajv from 'ajv';
-import { luminance } from './block-colors.mjs';
+import { contrastRatio } from './block-colors.mjs';
+import { resolveBlockStyle, styleNames } from './block-styles.mjs';
 
 const schema = JSON.parse(await readFile(new URL('../schemas/block-diagram.schema.json', import.meta.url), 'utf8'));
 const validate = new Ajv({ allErrors: true }).compile(schema);
@@ -26,15 +27,17 @@ function visibleText(value, field) {
 }
 
 function buildModel(config) {
+  if (config.style && !styleNames.includes(config.style)) {
+    throw new Error(`/style: unknown visual style "${config.style}" (choose ${styleNames.join(', ')})`);
+  }
+  const style = resolveBlockStyle(config.style,config.visual,config.lineStyle);
   const preset = themes[config.theme];
   const appearance = {
     legend: config.legend ?? preset?.legend ?? true,
     connectionLabels: config.connectionLabels ?? preset?.connectionLabels ?? 'explicit',
-    lineColor: (config.lineColor ?? '#334155').toUpperCase()
+    lineColor: (config.lineColor ?? style.lineColor).toUpperCase()
   };
-  if (luminance(appearance.lineColor) > 0.22) {
-    throw new Error('/lineColor: expected a line color with relative luminance at most 0.22');
-  }
+  const surfaces = new Set([style.background,style.systemFill,style.subsystemFill,style.moduleFill]);
   const points = config.boundaryMarkers?.points;
   if (points) {
     const twiceArea = points.reduce((sum, [x,y], index) => {
@@ -47,8 +50,11 @@ function buildModel(config) {
   function readModules(items, field, ancestors = [], folded) {
     for (const [index, input] of items.entries()) {
       const location = `${field}/${index}`;
-      if (input.fill && luminance(input.fill) < 0.78) {
-        throw new Error(`${location}/fill: expected a light group fill (relative luminance at least 0.78)`);
+      if (input.fill && !style.monochrome) {
+        if (contrastRatio(input.fill,style.textColor) < 4.5) {
+          throw new Error(`${location}/fill: group fill needs 4.5:1 text contrast`);
+        }
+        surfaces.add(input.fill);
       }
       const ports = new Map();
       for (const [i, port] of (input.ports ?? []).entries()) {
@@ -62,6 +68,17 @@ function buildModel(config) {
     }
   }
   readModules(config.modules, '/modules');
+  style.surfaces = [...surfaces];
+  style.palette = (style.palette ?? []).map(color => color.toUpperCase());
+  const hasContrast = (color,ratio) => style.surfaces.every(surface => contrastRatio(color,surface) >= ratio);
+  if (!hasContrast(style.textColor,4.5)) throw new Error('/visual/textColor: text needs 4.5:1 contrast on diagram surfaces');
+  if (!appearance.legend && !hasContrast(appearance.lineColor,3)) {
+    throw new Error('/lineColor: lines need 3:1 contrast on diagram surfaces');
+  }
+  if (appearance.legend && !style.monochrome &&
+      (style.palette.some(color => !hasContrast(color,3)) || new Set(style.palette).size !== style.palette.length)) {
+    throw new Error('/visual/palette: palette colors must be unique and have 3:1 contrast on diagram surfaces');
+  }
   const busTypes = new Map();
   const names = new Set();
   const colors = new Set();
@@ -69,8 +86,8 @@ function buildModel(config) {
     const field = `/busTypes/${index}`;
     const name = visibleText(input.name, `${field}/name`);
     const color = input.color?.toUpperCase();
-    if (color && luminance(color) > 0.22) {
-      throw new Error(`${field}/color: expected a bus color with relative luminance at most 0.22`);
+    if (color && appearance.legend && !style.monochrome && !hasContrast(color,3)) {
+      throw new Error(`${field}/color: bus color needs 3:1 contrast on diagram surfaces`);
     }
     if (names.has(name)) throw new Error(`${field}/name: duplicate bus type name "${name}"`);
     if (colors.has(color)) throw new Error(`${field}/color: duplicate bus type color "${color}"`);
@@ -116,7 +133,7 @@ function buildModel(config) {
       : explicit ?? (appearance.connectionLabels === 'type' ? type.name : undefined);
     insert(connections, input.id, { ...input, label, from, to, bidirectional }, `${field}/id`);
   }
-  return { config, appearance, modules, busTypes, connections };
+  return { config, appearance, style, modules, busTypes, connections };
 }
 
 export async function loadBlock(file) {

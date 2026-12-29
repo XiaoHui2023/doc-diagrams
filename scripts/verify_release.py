@@ -34,17 +34,19 @@ def verify():
                    "/tmp/complex-cjk/flowchart.svg", "/tmp/complex-cjk/flowchart.png",
                    "/tmp/block-rtl/block-diagram.svg", "/tmp/block-rtl/block-diagram.png",
                    "/tmp/block-platform/block-diagram.svg", "/tmp/block-platform/block-diagram.png",
-                   "/tmp/block-dense/block-diagram.svg", "/tmp/block-dense/block-diagram.png", archive_sha):
+                   "/tmp/block-dense/block-diagram.svg", "/tmp/block-dense/block-diagram.png",
+                   "/tmp/style-dark/block-diagram.png", "/tmp/style-publication/block-diagram.png", archive_sha):
         require(marker in log, f"offline evidence missing {marker}")
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     top = f"doc-diagrams-{version}-linux-x86_64"
     project_files = ["AGENTS.md", "README.md", "package.json", "package-lock.json",
                      "docs/flowchart-config.md", "docs/flowchart-design.md", "docs/offline-validation.md", "docs/other-modes.md",
-                     "docs/block-diagram-config.md", "bin/doc-diagrams", "bin/doc-diagrams.mjs",
+                     "docs/block-diagram-config.md", "docs/block-diagram-styles.md", "bin/doc-diagrams", "bin/doc-diagrams.mjs",
                      "schemas/flowchart.schema.json", "schemas/block-diagram.schema.json", "fonts/coverage.json"]
-    project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / "examples").glob("*.json"))
-    for directory, suffix in (("src", ".mjs"), ("fonts", ".otf")):
-        project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / directory).glob("*" + suffix))
+    project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / "examples").rglob("*.json"))
+    for directory, patterns in (("src", ("*.mjs",)), ("fonts", ("*.otf", "*.ttf", "OFL-*.txt", "SHA256SUMS"))):
+        for pattern in patterns:
+            project_files.extend(path.relative_to(ROOT).as_posix() for path in (ROOT / directory).glob(pattern))
     with tarfile.open(archive, "r:gz") as tar:
         members = tar.getmembers()
         for m in members:
@@ -75,6 +77,7 @@ def verify():
     subprocess.run([sys.executable, "-B", "tests/check_flow.py",
                     str(QUALITY / "flowchart.svg"), "--exercise"], cwd=ROOT, check=True, timeout=30)
     subprocess.run([sys.executable, "-B", "tests/check_block.py"], cwd=ROOT, check=True, timeout=35)
+    subprocess.run([sys.executable, "-B", "tests/check_block_styles.py"], cwd=ROOT, check=True, timeout=40)
     print(f"Release archive and offline output match source data ({archive_sha}).")
 
 

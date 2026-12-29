@@ -1,7 +1,3 @@
-import { textWidth } from './diagram-text.mjs';
-
-const fontSize = 14;
-const leading = 18;
 const overlap = (a,b) => a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y;
 const rect = (x,y,width,height) => ({x,y,right:x+width,bottom:y+height});
 
@@ -46,7 +42,7 @@ function candidates(segments,width,height) {
   return placements;
 }
 
-export function placeBlockLabels(nodes,lines,width,height) {
+export function placeBlockLabels(nodes,lines,width,height,style) {
   const routes = new Map();
   for (const {edge,segments} of lines) {
     if (!edge.lines.length) continue;
@@ -57,9 +53,11 @@ export function placeBlockLabels(nodes,lines,width,height) {
   if (!routes.size) return {labels:[],collisions:0};
   const obstacles = clearances(nodes,lines);
   const plot = rect(-12,-12,width+24,height+24);
+  const fontSize = style.connectionText.size;
+  const leading = fontSize+4;
   const planned = [...routes.values()].map(({edge,segments}) => {
-    const labelWidth = Math.ceil(Math.max(...edge.lines.map(line => textWidth(line,fontSize)))) + 6;
-    const labelHeight = (edge.lines.length-1)*leading + 16;
+    const labelWidth = Math.ceil(Math.max(...edge.lines.map(line => style.measure(line,fontSize)))) + 6;
+    const labelHeight = (edge.lines.length-1)*leading + fontSize+2;
     const options = candidates(segments,labelWidth,labelHeight).map(option => {
       const {box} = option;
       const clips = box.x < plot.x || box.y < plot.y || box.right > plot.right || box.bottom > plot.bottom;
@@ -79,7 +77,7 @@ export function placeBlockLabels(nodes,lines,width,height) {
     }
     if (!best) continue;
     collisions += best.count;
-    placed.push({edge,box:best.box,x:(best.box.x+best.box.right)/2,y:best.box.y+12});
+    placed.push({edge,box:best.box,x:(best.box.x+best.box.right)/2,y:best.box.y+fontSize-2});
   }
   return {labels:placed,collisions};
 }

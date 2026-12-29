@@ -1,11 +1,9 @@
-import { font, rasterFont, n, xml, textWidth, wrap, words } from './diagram-text.mjs';
+import { n, xml, words } from './diagram-text.mjs';
 import { colorsFor } from './block-colors.mjs';
 import { layoutBlock } from './block-layout.mjs';
 import { placeBlockLabels } from './block-labels.mjs';
 
 const margin = 16;
-const ink = '#182738';
-const border = '#78899B';
 const point = (origin, p) => ({ x: origin.x + p.x, y: origin.y + p.y });
 const same = (a,b) => Math.abs(a.x-b.x) < 0.001 && Math.abs(a.y-b.y) < 0.001;
 const segments = points => points.slice(1).map((end,i) => [points[i],end]);
@@ -152,17 +150,18 @@ function diagramGeometry(layout) {
   return { nodes, lines };
 }
 
-function legendLayout(types, width, print) {
+function legendLayout(types, width, print, style) {
   const right = width - margin;
   let x = margin;
-  let y = margin + 14;
+  const size = style.legendText.size;
+  let y = margin + size;
   let rowHeight = 0;
   let rowCount = 0;
   const entries = [];
   for (const [index,type] of types.entries()) {
     const code = index + 1;
-    const lines = wrap(print ? `${code}  ${type.name}` : type.name, 14, Math.max(120, Math.min(220,width-80)));
-    const space = Math.ceil(Math.max(...lines.map(line => textWidth(line,14))) + 53);
+    const lines = style.wrap(print ? `${code}  ${type.name}` : type.name,size,Math.max(120,Math.min(220,width-80)));
+    const space = Math.ceil(Math.max(...lines.map(line => style.measure(line,size))) + 53);
     if (x > margin && (x + space > right || rowCount === 7)) {
       x = margin;
       y += rowHeight + 9;
@@ -170,15 +169,15 @@ function legendLayout(types, width, print) {
       rowCount = 0;
     }
     entries.push({ ...type, code, x, y, lines });
-    rowHeight = Math.max(rowHeight, lines.length * 18);
+    rowHeight = Math.max(rowHeight, lines.length * (size+4));
     rowCount++;
     x += space;
   }
   return { entries, height: types.length ? y + rowHeight + 10 : margin };
 }
 
-function boundaryMarker(setting, x, y) {
-  const paint = `fill="#FFFFFF" stroke="${border}" stroke-width="1.5"`;
+function boundaryMarker(setting, x, y, style) {
+  const paint = `fill="${style.moduleFill}" stroke="${style.borderColor}" stroke-width="1.5"`;
   switch (setting.shape) {
     case 'circle':
       return `<circle cx="${n(x)}" cy="${n(y)}" r="3.5" ${paint}/>`;
@@ -193,24 +192,27 @@ function boundaryMarker(setting, x, y) {
   }
 }
 
-function drawDiagram(geometry, legend, types, paint, width, height, print, boundaryMarkers) {
+function drawDiagram(geometry, legend, types, paint, width, height, style, boundaryMarkers) {
   const { nodes, lines, labels } = geometry;
+  const print = style.monochrome;
+  const ink = style.textColor;
   const groups = [];
   const headings = [];
   const ports = [];
   const connected = new Set(lines.flatMap(line => [line.edge.from.id,line.edge.to.id]));
-  for (const { node, at, module, lines: text, size, rowHeight, expanded } of nodes) {
+  for (const { node, at, module, lines: text, size, weight, rowHeight, expanded } of nodes) {
     const { x,y } = at;
-    const fill = print || !module.modules ? '#FFFFFF' : module.fill ?? (module.ancestors.length ? '#F2F8F4' : '#F1F6FB');
-    groups.push(`<rect data-module="${xml(module.id)}" x="${n(x)}" y="${n(y)}" width="${n(node.width)}" height="${n(node.height)}" rx="${expanded ? 9 : 6}" fill="${fill}" stroke="${border}" stroke-width="${expanded ? 1.45 : 1.2}"/>`);
-    const style = { size, leading: rowHeight, weight: 700, color: ink, anchor: expanded ? 'start' : 'middle' };
+    const fill = !module.modules ? style.moduleFill : (print ? undefined : module.fill)
+      ?? (module.ancestors.length ? style.subsystemFill : style.systemFill);
+    groups.push(`<rect data-module="${xml(module.id)}" x="${n(x)}" y="${n(y)}" width="${n(node.width)}" height="${n(node.height)}" rx="${expanded ? style.systemRadius : style.moduleRadius}" fill="${fill}" stroke="${style.borderColor}" stroke-width="${expanded ? style.systemBorderWidth : style.moduleBorderWidth}"/>`);
+    const fontStyle = { size, leading: rowHeight, weight, color: ink, anchor: expanded ? 'start' : 'middle' };
     const center = y + (node.height - (text.length-1)*rowHeight)/2 + size*0.34;
-    headings.push({ lines: text, style, x: x+(expanded?14:node.width/2), y: expanded?y+size+9:center });
+    headings.push({ lines: text, style: fontStyle, x: x+(expanded?14:node.width/2), y: expanded?y+size+9:center });
     for (const p of node.ports ?? []) {
       if (!connected.has(p.id)) continue;
       const portX = x+p.x;
       const portY = y+p.y;
-      const mark = module.modules && boundaryMarkers ? boundaryMarker(boundaryMarkers,portX,portY) : '';
+      const mark = module.modules && boundaryMarkers ? boundaryMarker(boundaryMarkers,portX,portY,style) : '';
       ports.push(`<g data-port="${xml(p.id.slice(2))}" data-x="${n(portX)}" data-y="${n(portY)}">${mark}</g>`);
     }
   }
@@ -220,12 +222,14 @@ function drawDiagram(geometry, legend, types, paint, width, height, print, bound
   const continued = new Set(lines.filter(line => line.source && line.edge.from.port).map(line => `${line.edge.type}|${line.edge.from.id}`));
   const markers = new Map(types.map((type,i) => [type.id,`block-arrow-${i}`]));
   const twoWayTypes = new Set(lines.filter(line => line.edge.bidirectional).map(line => line.edge.type));
+  const {arrowLength,arrowWidth,lineWidth} = style;
+  const center = arrowWidth/2;
   const definitions = types.flatMap(type => {
     const id = markers.get(type.id);
-    const common = 'markerWidth="9" markerHeight="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"';
+    const common = `markerWidth="${arrowLength}" markerHeight="${arrowWidth}" refY="${center}" orient="auto" markerUnits="userSpaceOnUse"`;
     const color = paint(type.id);
-    const end = `<marker id="${id}" ${common} refX="8.5"><path d="M0 0L9 4L0 8Z" fill="${color}"/></marker>`;
-    const start = `<marker id="${id}-start" ${common} refX="0.5"><path d="M9 0L0 4L9 8Z" fill="${color}"/></marker>`;
+    const end = `<marker id="${id}" ${common} refX="${arrowLength-0.5}"><path d="M0 0L${arrowLength} ${center}L0 ${arrowWidth}Z" fill="${color}"/></marker>`;
+    const start = `<marker id="${id}-start" ${common} refX="0.5"><path d="M${arrowLength} 0L0 ${center}L${arrowLength} ${arrowWidth}Z" fill="${color}"/></marker>`;
     return twoWayTypes.has(type.id) ? [end,start] : [end];
   });
   const paths = lines.map((line,i) => {
@@ -236,13 +240,13 @@ function drawDiagram(geometry, legend, types, paint, width, height, print, bound
     const marker = markers.get(edge.type);
     const mask = gaps[i].length ? ` mask="url(#block-gap-${i})"` : '';
     if (mask) {
-      const holes = gaps[i].map(p => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="4.4" fill="#000000"/>`).join('');
+      const holes = gaps[i].map(p => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(3.15+lineWidth/2)}" fill="#000000"/>`).join('');
       masks.push(`<mask id="block-gap-${i}" maskUnits="userSpaceOnUse" x="-8" y="-8" width="${width+16}" height="${height+16}"><rect x="-8" y="-8" width="${width+16}" height="${height+16}" fill="#FFFFFF"/>${holes}</mask>`);
     }
     return `<path data-connection="${xml(edge.id)}" data-type="${xml(edge.type)}" d="${path}" stroke="${paint(edge.type)}"${stop?` marker-end="url(#${marker})"`:''}${begin?` marker-start="url(#${marker}-start)"`:''}${mask}/>`;
   });
 
-  const dots = junctions(lines).map(({ p,type }) => `<circle data-junction="${xml(type)}" cx="${n(p.x)}" cy="${n(p.y)}" r="3.5" fill="${paint(type)}"/>`);
+  const dots = junctions(lines).map(({ p,type }) => `<circle data-junction="${xml(type)}" cx="${n(p.x)}" cy="${n(p.y)}" r="${lineWidth+1}" fill="${paint(type)}"/>`);
   const printMarks = print && legend.entries.length ? printBadges(lines,new Map(legend.entries.map(entry => [entry.id,entry.code]))).map(p => {
     return `<g data-print-key="${p.code}"><circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.radius}" fill="#FFFFFF" stroke="#222222"/><text x="${n(p.x)}" y="${n(p.y+3.5)}" text-anchor="middle" font-size="10" fill="#222222">${p.code}</text></g>`;
   }) : [];
@@ -250,16 +254,16 @@ function drawDiagram(geometry, legend, types, paint, width, height, print, bound
   function image(family, fallback) {
     const title = '<desc id="block-description">Module and connection diagram</desc>';
     const legendItems = legend.entries.map(type => (
-      `<g data-bus-type="${xml(type.id)}"><path d="M${type.x} ${type.y-5}h24" stroke="${paint(type.id)}" stroke-width="2.5"/>${words(type.lines,type.x+33,type.y,{size:14,leading:18,color:ink},fallback)}</g>`
+      `<g data-bus-type="${xml(type.id)}"><path d="M${type.x} ${n(type.y-style.legendText.size*5/14)}h24" stroke="${paint(type.id)}" stroke-width="${lineWidth}"/>${words(type.lines,type.x+33,type.y,{...style.legendText,leading:style.legendText.size+4,color:ink},fallback)}</g>`
     ));
     const text = headings.map(item => words(item.lines,item.x,item.y,item.style,fallback));
-    const edgeText = labels.map(item => `<g data-connection-label="${xml(item.edge.id)}">${words(item.edge.lines,item.x,item.y,{size:14,leading:18,color:ink,anchor:'middle'},fallback)}</g>`);
+    const edgeText = labels.map(item => `<g data-connection-label="${xml(item.edge.id)}">${words(item.edge.lines,item.x,item.y,{...style.connectionText,leading:style.connectionText.size+4,color:ink,anchor:'middle'},fallback)}</g>`);
     return [
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${family}" role="img" aria-labelledby="block-description">`,
-      title, `<defs>${definitions.join('')}${masks.join('')}</defs>`, `<rect width="${width}" height="${height}" fill="#FFFFFF"/>`,
+      title, `<defs>${definitions.join('')}${masks.join('')}</defs>`, `<rect width="${width}" height="${height}" fill="${style.background}"/>`,
       ...(legendItems.length ? [`<g data-legend="top-left">${legendItems.join('')}</g>`] : []),
       `<g data-plot="block-diagram" transform="translate(${margin} ${legend.height})">`,
-      ...groups, `<g fill="none" stroke-width="2.5" stroke-linejoin="round">${paths.join('')}</g>`,
+      ...groups, `<g fill="none" stroke-width="${lineWidth}" stroke-linejoin="round">${paths.join('')}</g>`,
       ...dots, ...ports, ...text, ...edgeText, ...printMarks, '</g></svg>'
     ].join('\n');
   }
@@ -267,14 +271,15 @@ function drawDiagram(geometry, legend, types, paint, width, height, print, bound
 }
 
 export async function renderBlock(model, fallback) {
+  const style = model.style;
   let layout = await layoutBlock(model);
   let geometry = diagramGeometry(layout);
-  let placement = placeBlockLabels(geometry.nodes,geometry.lines,layout.graph.width,layout.graph.height);
+  let placement = placeBlockLabels(geometry.nodes,geometry.lines,layout.graph.width,layout.graph.height,style);
   for (const spacing of [1.55,2.2]) {
     if (!placement.collisions) break;
     const wider = await layoutBlock(model,spacing);
     const expanded = diagramGeometry(wider);
-    const alternative = placeBlockLabels(expanded.nodes,expanded.lines,wider.graph.width,wider.graph.height);
+    const alternative = placeBlockLabels(expanded.nodes,expanded.lines,wider.graph.width,wider.graph.height,style);
     if (alternative.collisions < placement.collisions) {
       layout = wider;
       geometry = expanded;
@@ -284,13 +289,13 @@ export async function renderBlock(model, fallback) {
   geometry.labels = placement.labels;
   const used = new Set(geometry.lines.map(line => line.edge.type));
   const types = [...model.busTypes.values()].filter(type => used.has(type.id));
-  const print = model.config.lineStyle === 'print';
+  const print = style.monochrome;
   const { legend: showLegend, lineColor } = model.appearance;
-  const colors = showLegend && !print ? colorsFor([...model.busTypes.values()], model.config.colorSeed) : null;
+  const colors = showLegend && !print ? colorsFor([...model.busTypes.values()],model.config.colorSeed,style.surfaces,style.palette) : null;
   const paint = type => !showLegend ? lineColor : print ? '#222222' : colors.get(type);
   const width = Math.ceil(Math.max(250, layout.graph.width + 2*margin));
-  const legend = legendLayout(showLegend ? types : [],width,print);
+  const legend = legendLayout(showLegend ? types : [],width,print,style);
   const height = Math.ceil(layout.graph.height + legend.height + margin);
-  const image = drawDiagram(geometry,legend,types,paint,width,height,print,model.config.boundaryMarkers);
-  return { svg: image(font), raster: fallback ? image(rasterFont,fallback) : undefined };
+  const image = drawDiagram(geometry,legend,types,paint,width,height,style,model.config.boundaryMarkers);
+  return { svg: image(style.svgFont), raster: fallback ? image(style.pngFont,fallback) : undefined };
 }

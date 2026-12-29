@@ -53,12 +53,12 @@ install -m 644 "$stage/usr/share/doc/gcc-14-base/copyright" "$bundle/runtime/COP
 cp -- "$source_dir/docs/runtime-sources.md" "$bundle/runtime/SOURCES.md"
 (cd -- "$source_dir"; sha256sum --check fonts/SHA256SUMS)
 cp -R -- "$source_dir/src" "$source_dir/schemas" "$source_dir/examples" "$bundle/"
-cp -- "$source_dir"/fonts/*.otf "$source_dir/fonts/coverage.json" "$source_dir/fonts/OFL-Noto-CJK.txt" "$source_dir/fonts/SHA256SUMS" "$bundle/fonts/"
+cp -- "$source_dir"/fonts/*.{otf,ttf} "$source_dir/fonts/coverage.json" "$source_dir"/fonts/OFL-*.txt "$source_dir/fonts/SHA256SUMS" "$bundle/fonts/"
 cp -- "$source_dir/bin/doc-diagrams.mjs" "$bundle/bin/"
 install -m 755 "$source_dir/bin/doc-diagrams" "$bundle/bin/doc-diagrams"
 cp -- "$source_dir/package.json" "$source_dir/package-lock.json" "$source_dir/README.md" "$source_dir/AGENTS.md" "$bundle/"
 cp -- "$source_dir/docs/flowchart-config.md" "$source_dir/docs/flowchart-design.md" "$source_dir/docs/offline-validation.md" \
-  "$source_dir/docs/other-modes.md" "$source_dir/docs/block-diagram-config.md" "$bundle/docs/"
+  "$source_dir/docs/other-modes.md" "$source_dir/docs/block-diagram-config.md" "$source_dir/docs/block-diagram-styles.md" "$bundle/docs/"
 
 if [[ -n "$deps" ]]; then
   cmp -- "$source_dir/package-lock.json" "$deps/package-lock.json"

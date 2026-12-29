@@ -17,6 +17,12 @@ export function luminance(color) {
   return 0.2126*r + 0.7152*g + 0.0722*b;
 }
 
+export function contrastRatio(a,b) {
+  const x = luminance(a);
+  const y = luminance(b);
+  return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);
+}
+
 function perceptual(color) {
   const [r, g, b] = linearRGB(color);
   const l = Math.cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b);
@@ -41,7 +47,7 @@ function stableIndex(id, seed) {
 
 const hex = value => `#${value.toString(16).toUpperCase().padStart(6,'0')}`;
 
-function candidatePool() {
+function candidatePool(lightInk = false) {
   const colors = new Set(palette);
   const steps = Array.from({length: 17}, (_,i) => Math.min(16*i,255));
   for (const r of steps) for (const g of steps) for (const b of steps) {
@@ -50,14 +56,16 @@ function candidatePool() {
   return [...colors].flatMap(color => {
     const lab = perceptual(color);
     const chroma = Math.hypot(lab[1],lab[2]);
-    if (lab[0] < 0.37 || lab[0] > 0.63 || chroma < 0.045 || chroma > 0.215 || luminance(color) > 0.22) {
+    const brightness = lightInk ? lab[0] >= 0.65 && lab[0] <= 0.95
+      : lab[0] >= 0.37 && lab[0] <= 0.63 && luminance(color) <= 0.22;
+    if (!brightness || chroma < 0.045 || chroma > 0.215) {
       return [];
     }
     return [{color,lab}];
   });
 }
 
-let cachedPool;
+const pools = new Map();
 const distance = (a,b) => (a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2;
 
 function spread(pool, count, fixed, seed) {
@@ -81,7 +89,7 @@ function spread(pool, count, fixed, seed) {
   return {score,chosen};
 }
 
-export function colorsFor(types, seed = 8206) {
+export function colorsFor(types, seed = 8206, surfaces = [], preferred = []) {
   const selected = new Map(types.filter(type => type.color).map(type => [type.id,type.color]));
   const automatic = types.filter(type => !type.color).sort((a,b) => (
     stableIndex(a.id,seed) - stableIndex(b.id,seed) || a.id.localeCompare(b.id,'en')
@@ -89,8 +97,14 @@ export function colorsFor(types, seed = 8206) {
   if (!automatic.length) return selected;
   const used = new Set(selected.values());
   const fixed = [...used].map(perceptual);
-  cachedPool ??= candidatePool();
-  const pool = cachedPool.filter(candidate => !used.has(candidate.color));
+  const adequate = color => surfaces.every(surface => contrastRatio(color,surface) >= 3);
+  const lightInk = surfaces.some(surface => luminance(surface) < 0.2);
+  if (!pools.has(lightInk)) pools.set(lightInk,candidatePool(lightInk));
+  const curated = preferred.filter(color => !used.has(color) && adequate(color)).map(color => ({color,lab:perceptual(color)}));
+  const curatedColors = new Set(curated.map(candidate => candidate.color));
+  const pool = curated.length >= automatic.length ? curated : curated.concat(
+    pools.get(lightInk).filter(candidate => !used.has(candidate.color) && !curatedColors.has(candidate.color) && adequate(candidate.color))
+  );
   const count = Math.min(automatic.length,pool.length);
   const attempts = fixed.length || count > 32 ? 1 : 12;
   let best = {score: -1, chosen: []};
@@ -104,7 +118,7 @@ export function colorsFor(types, seed = 8206) {
     if (!choice) {
       while (cursor <= 0xFFFFFF) {
         const color = hex((mix(seed) + Math.imul(cursor++,0x3C6EF3)) & 0xFFFFFF);
-        if (!used.has(color) && luminance(color) <= 0.22) {
+        if (!used.has(color) && adequate(color) && (surfaces.length || luminance(color) <= 0.22)) {
           choice = color;
           break;
         }

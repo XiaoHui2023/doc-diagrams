@@ -9,3 +9,7 @@
 - 根文件系统发布基线。 [Ubuntu Base 发布](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/)
 
 字体来自 Noto Sans CJK `Sans2.004`。常规与粗体采用上游 `SubsetOTF/SC`。补字从同一版本的 `OTF/SimplifiedChinese` 生成，仅保留区域子集没有的原版码位。使用 `fonttools==4.61.1` 运行 `python scripts/prepare-fonts.py UPSTREAM_OTF_DIRECTORY OUTPUT_FONTS_DIRECTORY` 可从四个固定字节的 OTF 重建。项目随附字体许可。 [上游字体与格式](https://github.com/notofonts/noto-cjk/tree/Sans2.004/Sans)
+
+## 框图可选字体
+
+Roboto 与 IBM Plex Mono 使用 Google Fonts 仓库固定提交 `d50d12f162efc7bde4ce60f64b03949c56c9f317`。Roboto 从上游可变字库固定宽度 100、字重 400 与 700，使用 FontTools 4.61.1 保留 U+0020–00FF，预览中的中文与其他未覆盖字符由 Noto 回退。IBM Plex Mono 保留上游两份静态文件。包内附各自的 SIL Open Font License 和 SHA-256。 [Roboto 上游文件](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/roboto) · [IBM Plex Mono 上游文件](https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/ibmplexmono)

@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.otf -text
 fonts/OFL-Noto-CJK.txt -text whitespace=cr-at-eol
+fonts/OFL-IBM-Plex.txt -text whitespace=-blank-at-eol,cr-at-eol
+fonts/OFL-Roboto.txt -text whitespace=-blank-at-eol,cr-at-eol
