@@ -1,14 +1,14 @@
-import { font, rasterFont, textWidth, wrap } from './diagram-text.mjs';
+import { blockTypography } from './block-fonts.mjs';
 
 const base = {
-  font: 'noto-sans', systemFill: '#F1F6FB', subsystemFill: '#F2F8F4',
+  font: 'roboto', systemFill: '#F1F6FB', subsystemFill: '#F2F8F4',
   moduleFill: '#FFFFFF', textColor: '#182738', borderColor: '#687B90', lineColor: '#334155',
   lineWidth: 2.5, arrowLength: 9, arrowWidth: 8, systemBorderWidth: 1.45, moduleBorderWidth: 1.2,
   systemRadius: 9, moduleRadius: 6, arrowHead: 'filled', lineJoin: 'round',
   legendColumns: 7, legendSwatchWidth: 24, boundaryMarkerSize: 7,
   layout: { margin: 24, nodeGap: 20, layerGap: 40, groupPadding: 18, moduleMinWidth: 110, labelMaxWidth: 190 },
-  systemText: {size: 17, weight: 700}, moduleText: {size: 16, weight: 700},
-  connectionText: {size: 14, weight: 400}, legendText: {size: 14, weight: 400}
+  systemText: {font: 'noto-sans', size: 19, weight: 700}, moduleText: {size: 15, weight: 400},
+  connectionText: {size: 13, weight: 400}, legendText: {font: 'noto-sans', size: 13, weight: 400}
 };
 
 const overrides = {
@@ -17,11 +17,12 @@ const overrides = {
     font: 'roboto', systemFill: '#EFF3F8', subsystemFill: '#F3F6FA', borderColor: '#65788D',
     lineWidth: 1.8, arrowLength: 7, arrowWidth: 6, systemRadius: 5, moduleRadius: 4,
     layout: { margin: 16, nodeGap: 16, layerGap: 30, groupPadding: 14, moduleMinWidth: 98, labelMaxWidth: 150 },
-    systemText: {size: 15}, moduleText: {size: 14}, connectionText: {size: 12}, legendText: {size: 12},
+    systemText: {size: 17}, moduleText: {size: 14}, connectionText: {size: 12}, legendText: {size: 12},
     palette: ['#0056A2','#006B57','#952357','#834415','#594597','#3C6220']
   },
   publication: {
-    font: 'roboto', systemFill: '#F4F4F4', subsystemFill: '#FAFAFA', borderColor: '#363636', textColor: '#111111',
+    font: 'roboto', systemFill: 'none', subsystemFill: 'none', moduleFill: 'none',
+    borderColor: '#363636', textColor: '#111111', systemText: {font:'noto-sans', size:19},
     lineColor: '#111111', lineWidth: 1.6, arrowLength: 7, arrowWidth: 6,
     systemRadius: 0, moduleRadius: 0, monochrome: true, lineJoin: 'miter', moduleText: {weight: 400},
     palette: ['#1D4E89','#146252','#7D2353','#8A4616','#563575','#405B1D']
@@ -72,12 +73,15 @@ const overrides = {
 export const styleNames = Object.keys(overrides);
 export const lightPageSurfaces = ['#FFFFFF', '#F1F5F9', '#FAF7F2'];
 const roles = ['systemText','moduleText','connectionText','legendText'];
-const families = { roboto: 'Roboto', 'plex-mono': 'IBM Plex Mono' };
 
 export function resolveBlockStyle(name = 'publication', visual = {}, mode) {
   const preset = overrides[name === 'dark' ? 'outline' : name];
   const style = {...base,...preset,...visual,layout:{...base.layout,...preset.layout,...visual.layout}};
-  for (const role of roles) style[role] = {...base[role],...preset[role],...visual[role]};
+  for (const role of roles) {
+    const type = {...base[role],...preset[role],...visual[role]};
+    style[role] = blockTypography(type, visual[role]?.font ?? visual.font ?? type.font ?? style.font);
+  }
+  style.arrowStrokeWidth ??= Math.min(style.lineWidth, 2.8, Math.min(style.arrowWidth,style.arrowLength)/3);
   const monochrome = (mode ?? (style.monochrome ? 'print' : 'color')) === 'print';
   if (monochrome) {
     Object.assign(style,{
@@ -89,12 +93,5 @@ export function resolveBlockStyle(name = 'publication', visual = {}, mode) {
   }
   style.systemBorderColor ??= style.borderColor;
   style.moduleBorderColor ??= style.borderColor;
-  const family = families[style.font];
-  const fixedWidth = style.font === 'plex-mono';
-  return {...style,monochrome,numberedPrint: monochrome && name !== 'publication',
-    svgFont: family ? `${family}, ${font}` : font,
-    pngFont: family ? `${family}, ${rasterFont}` : rasterFont,
-    measure: (text,size) => textWidth(text,size,fixedWidth),
-    wrap: (text,size,width) => wrap(text,size,width,fixedWidth)
-  };
+  return {...style,monochrome};
 }

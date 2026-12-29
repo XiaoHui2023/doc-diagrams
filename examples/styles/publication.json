@@ -1,7 +1,6 @@
 {
   "version": 1,
   "kind": "block-diagram",
-  "theme": "rtl",
   "modules": [
     {
       "id": "host",
@@ -124,6 +123,5 @@
       "label": "回报"
     }
   ],
-  "connectionLabels": "explicit",
   "style": "publication"
 }

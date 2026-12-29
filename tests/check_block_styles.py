@@ -44,10 +44,10 @@ def check_canvas_alpha(root,png):
 
 def test():
     systems = {
-        "classic":"Noto Sans CJK SC", "compact":"Roboto",
+        "classic":"Roboto", "compact":"Roboto",
         "publication":"Roboto", "blueprint":"IBM Plex Mono",
-        "daylight":"Roboto", "warm":"Noto Sans CJK SC",
-        "outline":"Noto Sans CJK SC", "contrast":"Noto Sans CJK SC",
+        "daylight":"Roboto", "warm":"Roboto",
+        "outline":"Roboto", "contrast":"Roboto",
         "presentation":"Roboto"
     }
     path = ROOT/"examples/styles"
@@ -62,7 +62,12 @@ def test():
             pngs.add(png)
             picture = root.find(".//*[@data-plot='block-diagram']")
             check_canvas_alpha(root,png)
-            assert root.get("font-family").startswith(family)
+            heading=picture.find(f".//*[@data-system-heading='system']/{SVG}text")
+            module=next(t for t in picture.iter(SVG+"text") if "".join(t.itertext())=="请求发起端")
+            assert module.get("font-family").startswith(family)
+            assert heading.get("font-family").startswith("Noto Sans CJK SC")
+            assert int(heading.get("font-size"))>int(module.get("font-size"))
+            assert int(heading.get("font-weight"))>int(module.get("font-weight"))
             modules = picture.findall(".//*[@data-module]")
             backgrounds = {"#FFFFFF","#F1F5F9","#FAF7F2",*(r.get("fill") for r in modules)} - {"none"}
             for module in modules:
@@ -71,15 +76,20 @@ def test():
                 assert all(module.get("fill") == "none" for module in modules)
                 assert root.find(f".//{SVG}marker/{SVG}path").get("fill") == "none"
             routes = picture.findall(".//*[@data-connection]")
-            assert len(routes) == 8 and len(picture.findall(".//*[@data-connection-label]")) == 4
+            assert len(routes) == 8
+            assert len(picture.findall(".//*[@data-connection-label]")) == (4 if name=="publication" else 0)
             for route in routes:
                 assert min(contrast(route.get("stroke"),color) for color in backgrounds) >= 3
             for line in root.iter(SVG+"text"):
                 assert min(contrast(line.get("fill"),color) for color in backgrounds) >= 4.5
             if name == "publication":
-                assert {route.get("stroke") for route in routes} == {"#222222"}
+                assert {route.get("stroke") for route in routes} == {"#111111"}
+                assert root.find(".//*[@data-legend]") is None
                 assert not picture.findall(".//*[@data-print-key]")
-                assert ["".join(key.itertext()) for key in root.findall(f".//*[@data-bus-type]/{SVG}text")] == ["请求总线","数据总线","控制总线","状态总线"]
+                assert heading.get("font-family").startswith("Noto Sans CJK SC")
+            else:
+                keys = root.findall(f".//*[@data-bus-type]/{SVG}path")
+                assert len({key.get("stroke") for key in keys}) == 4
         assert len(pngs) == len(systems)
 
         source = json.loads((path/"classic.json").read_text(encoding="utf-8"))
@@ -92,26 +102,39 @@ def test():
         invoke(save(publication,"default"),"--out",work/"default")
         assert parse(work/"default")[1] == parse(work/"publication")[1]
         assert (work/"default/block-diagram.svg").read_bytes() == (work/"publication/block-diagram.svg").read_bytes()
-        publication["busTypes"][0]["name"] = "2 路请求"
+        publication["modules"][0]["name"] = "2 路请求"
         publication["connections"][0]["label"] = "通道 7"
         invoke(save(publication,"business-numbers"),"--out",work/"business-numbers")
         numeric_root,_ = parse(work/"business-numbers")
-        assert "2 路请求" in "".join(numeric_root.find(".//*[@data-bus-type='request']").itertext())
+        assert any("2 路请求" in "".join(t.itertext()) for t in numeric_root.iter(SVG+"text"))
         numeric_connection = publication["connections"][0]["id"]
         assert "通道 7" in "".join(numeric_root.find(f".//*[@data-connection-label='{numeric_connection}']").itertext())
         assert not numeric_root.findall(".//*[@data-print-key]")
 
-        # Equal estimated geometry for these two sans families isolates a real PNG font change.
-        invoke(save({**source,"visual":{"font":"roboto"}},"roboto"),"--out",work/"roboto")
-        plain_root,plain = parse(work/"classic")
-        roboto_root,roboto = parse(work/"roboto")
-        assert roboto != plain
-        assert [e.get("d") for e in roboto_root.findall(".//*[@data-connection]")] == [
-            e.get("d") for e in plain_root.findall(".//*[@data-connection]")
-        ]
+        # Keep geometry fixed while varying only the mixed-script module face.
+        text_config={"version":1,"kind":"block-diagram","style":"publication",
+                     "modules":[{"id":"mod","name":"模块 AXI4"}],"connections":[],"busTypes":[]}
+        pngs_by_face=set()
+        for family in ("noto-sans","roboto","plex-mono"):
+            variant={**text_config,"visual":{"moduleText":{"font":family}}}
+            invoke(save(variant,family),"--out",work/family)
+            variant_root,png=parse(work/family)
+            assert variant_root.find(".//*[@data-module='mod']").get("width")=="110"
+            pngs_by_face.add(png)
+        assert len(pngs_by_face)==3
+
+        for label,config,error_path in [
+            ("gray-legend",{**source,"legend":True,"lineStyle":"print"},"/lineStyle"),
+            ("duplicate-type",{**source,"connectionLabels":"type"},"/connectionLabels"),
+            ("redundant-explicit",{**source,"connectionLabels":"explicit"},"/label"),
+            ("swallowed-head",{**source,"visual":{"arrowWidth":4,"lineWidth":6}},"/visual/arrowWidth"),
+            ("filled-outline",{**source,"visual":{"arrowStrokeWidth":1.4}},"/visual/arrowStrokeWidth"),
+            ("thick-outline",{**source,"visual":{"arrowHead":"open","arrowWidth":5,"arrowStrokeWidth":3}},"/visual/arrowStrokeWidth"),
+        ]:
+            assert error_path in invoke(save(config,label),"--check",success=False).stderr
 
         custom = {**source,"theme":"platform","style":"outline","boundaryMarkers":True,"visual":{
-            "arrowLength":13,"arrowWidth":9,"lineWidth":3.4,"lineColor":"#264462",
+            "arrowLength":13,"arrowWidth":9,"lineWidth":3.4,"arrowStrokeWidth":1.6,"lineColor":"#264462",
             "lineJoin":"miter","boundaryMarkerSize":10,"systemBorderColor":"#284958","moduleBorderColor":"#536476",
             "layout":{"margin":36,"nodeGap":32,"layerGap":75,"moduleMinWidth":148,"groupPadding":27,"labelMaxWidth":112},
             "systemText":{"size":22,"weight":400},"moduleText":{"size":18,"weight":400},
@@ -123,6 +146,7 @@ def test():
         assert root.find(".//*[@data-connection]").get("stroke") == "#264462"
         assert root.find(f".//{SVG}marker").get("markerWidth") == "13"
         assert root.find(f".//{SVG}marker").get("markerHeight") == "9"
+        assert root.find(f".//{SVG}marker/{SVG}path").get("stroke-width") == "1.6"
         assert root.find(f".//{SVG}g[@stroke-width='3.4']") is not None
         assert root.find(".//*[@data-plot]").get("transform") == "translate(36 36)"
         assert root.find(f".//{SVG}g[@stroke-width='3.4']").get("stroke-linejoin") == "miter"

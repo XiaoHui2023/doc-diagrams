@@ -23,7 +23,7 @@ export function textWidth(value, size, fixedWidth = false) {
   }, 0);
 }
 
-export function wrap(value, size, limit, fixedWidth = false) {
+export function wrap(value, size, limit, fixedWidth = false, measure = text => textWidth(text,size,fixedWidth)) {
   if (!value) return [];
   if (/\p{Script=Han}/u.test(value)) {
     const chunks = [];
@@ -34,11 +34,11 @@ export function wrap(value, size, limit, fixedWidth = false) {
         chunks.push(segment);
       }
     }
-    if (chunks.every(chunk => textWidth(chunk, size, fixedWidth) <= limit)) {
+    if (chunks.every(chunk => measure(chunk) <= limit)) {
       const lines = [];
       let line = '';
       for (const chunk of chunks) {
-        if (line && textWidth(line + chunk.trimEnd(), size, fixedWidth) > limit) {
+        if (line && measure(line + chunk.trimEnd()) > limit) {
           lines.push(line.trimEnd());
           line = '';
         }
@@ -51,7 +51,7 @@ export function wrap(value, size, limit, fixedWidth = false) {
   const lines = [];
   let line = '';
   for (const char of value.trim()) {
-    if (line && textWidth(line + char, size, fixedWidth) > limit) {
+    if (line && measure(line + char) > limit) {
       const space = line.lastIndexOf(' ');
       if (space > line.length / 2 && char !== ' ') {
         lines.push(line.slice(0, space));
@@ -81,6 +81,6 @@ function rasterLine(line, fallback) {
 }
 
 export function words(lines, x, y, style, fallback) {
-  const { size, leading = size + 5, color, weight = 400, anchor = 'start' } = style;
-  return `<text x="${n(x)}" y="${n(y)}" fill="${color}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${lines.map((line, index) => `<tspan x="${n(x)}" dy="${index ? leading : 0}">${fallback ? rasterLine(line, fallback) : xml(line)}</tspan>`).join('')}</text>`;
+  const { size, leading = size + 5, color, weight = 400, anchor = 'start', family } = style;
+  return `<text x="${n(x)}" y="${n(y)}" fill="${color}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}"${family ? ` font-family="${xml(family)}"` : ''}>${lines.map((line, index) => `<tspan x="${n(x)}" dy="${index ? leading : 0}">${fallback ? rasterLine(line, fallback) : xml(line)}</tspan>`).join('')}</text>`;
 }

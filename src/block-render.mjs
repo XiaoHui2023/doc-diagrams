@@ -1,4 +1,5 @@
-import { n, xml, words } from './diagram-text.mjs';
+import { n, xml } from './diagram-text.mjs';
+import { blockWords } from './block-fonts.mjs';
 import { colorsFor } from './block-colors.mjs';
 import { layoutBlock } from './block-layout.mjs';
 import { placeBlockLabels } from './block-labels.mjs';
@@ -77,45 +78,6 @@ function junctions(lines) {
   return found;
 }
 
-function printBadges(lines, codes) {
-  const badges = [];
-  const length = ([a,b]) => Math.abs(a.x-b.x) + Math.abs(a.y-b.y);
-  const sourceLines = lines.filter(line => line.source);
-  sourceLines.sort((a,b) => Math.max(...a.segments.map(length)) - Math.max(...b.segments.map(length)));
-  for (const line of sourceLines) {
-    const code = codes.get(line.edge.type);
-    const radius = String(code).length * 2.5 + 4.5;
-    const ordered = [...line.segments].sort((a,b) => length(b)-length(a));
-    let best;
-    let cost = Infinity;
-    for (const segment of ordered) {
-      const [a,b] = segment;
-      for (const fraction of [0.5,0.35,0.65,0.21,0.79]) {
-        const p = { x: a.x+(b.x-a.x)*fraction, y: a.y+(b.y-a.y)*fraction };
-        const room = length(segment)*Math.min(fraction,1-fraction);
-        const close = badges.filter(item => Math.hypot(item.x-p.x,item.y-p.y) < item.radius+radius+2).length;
-        let crowded = 0;
-        for (const other of lines) {
-          if (other === line || other.edge.type === line.edge.type) continue;
-          for (const [start,end] of other.segments) {
-            const x = Math.max(Math.min(start.x,end.x), Math.min(p.x,Math.max(start.x,end.x)));
-            const y = Math.max(Math.min(start.y,end.y), Math.min(p.y,Math.max(start.y,end.y)));
-            if (Math.hypot(p.x-x,p.y-y) < radius+1) crowded++;
-          }
-        }
-        const score = close*100 + crowded*15 + Math.max(0,radius+2-room)*2 + Math.abs(0.5-fraction);
-        if (score < cost) {
-          best = { ...p, code, radius };
-          cost = score;
-        }
-      }
-      if (cost === 0) break;
-    }
-    badges.push(best);
-  }
-  return badges;
-}
-
 function diagramGeometry(layout) {
   const origin = new Map();
   const nodes = [];
@@ -158,17 +120,16 @@ function legendLayout(types, width, style) {
   let rowHeight = 0;
   let rowCount = 0;
   const entries = [];
-  for (const [index,type] of types.entries()) {
-    const code = index + 1;
-    const lines = style.wrap(style.numberedPrint ? `${code}  ${type.name}` : type.name,size,Math.max(120,Math.min(220,width-80)));
-    const space = Math.ceil(Math.max(...lines.map(line => style.measure(line,size))) + style.legendSwatchWidth + 29);
+  for (const type of types) {
+    const lines = style.legendText.wrap(type.name, Math.max(120,Math.min(220,width-80)));
+    const space = Math.ceil(Math.max(...lines.map(line => style.legendText.measure(line))) + style.legendSwatchWidth + 29);
     if (x > margin && (x + space > right || rowCount === style.legendColumns)) {
       x = margin;
       y += rowHeight + 9;
       rowHeight = 0;
       rowCount = 0;
     }
-    entries.push({ ...type, code, x, y, lines });
+    entries.push({ ...type, x, y, lines });
     rowHeight = Math.max(rowHeight, lines.length * (size+4));
     rowCount++;
     x += space;
@@ -193,18 +154,20 @@ function boundaryMarker(setting, x, y, style) {
   }
 }
 
-function groupHeadingX(at, node, text, size, rowHeight, routes, style) {
+function groupHeadingX(at, node, text, typography, rowHeight, routes, style) {
+  const {size} = typography;
   const preferred = at.x + style.layout.groupPadding - 4;
-  const width = Math.max(...text.map(line => style.measure(line,size)));
+  const width = Math.max(...text.map(line => typography.measure(line)));
   const top = at.y + 5;
   const bottom = at.y + 12 + size + (text.length-1)*rowHeight;
-  const clearance = style.lineWidth/2 + 3;
+  const clearance = style.lineWidth/2 + 2.5;
   const spans = routes.flatMap(route => route.segments)
     .filter(([a,b]) => Math.min(a.y,b.y) < bottom && Math.max(a.y,b.y) > top)
     .map(([a,b]) => [Math.min(a.x,b.x)-clearance,Math.max(a.x,b.x)+clearance]);
   if (spans.every(([left,right]) => preferred+width <= left || preferred >= right)) return preferred;
-  const minimum = at.x + 8;
-  const maximum = at.x + node.width - 8 - width;
+  const edgeInset = 4;
+  const minimum = at.x + edgeInset;
+  const maximum = at.x + node.width - edgeInset - width;
   spans.sort(([a],[b]) => a-b);
   let x = minimum;
   for (const [left,right] of spans) {
@@ -223,14 +186,15 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
   const headings = [];
   const ports = [];
   const connected = new Set(lines.flatMap(line => [line.edge.from.id,line.edge.to.id]));
-  for (const { node, at, module, lines: text, size, weight, rowHeight, expanded } of nodes) {
+  for (const { node, at, module, lines: text, typography, rowHeight, expanded } of nodes) {
     const { x,y } = at;
+    const {size} = typography;
     const fill = !module.modules ? style.moduleFill : (print ? undefined : module.fill)
       ?? (module.ancestors.length ? style.subsystemFill : style.systemFill);
     groups.push(`<rect data-module="${xml(module.id)}" x="${n(x)}" y="${n(y)}" width="${n(node.width)}" height="${n(node.height)}" rx="${expanded ? style.systemRadius : style.moduleRadius}" fill="${fill}" stroke="${expanded ? style.systemBorderColor : style.moduleBorderColor}" stroke-width="${expanded ? style.systemBorderWidth : style.moduleBorderWidth}"/>`);
-    const fontStyle = { size, leading: rowHeight, weight, color: ink, anchor: expanded ? 'start' : 'middle' };
+    const fontStyle = { ...typography, leading: rowHeight, color: ink, anchor: expanded ? 'start' : 'middle' };
     const center = y + (node.height - (text.length-1)*rowHeight)/2 + size*0.34;
-    const textX = expanded ? groupHeadingX(at,node,text,size,rowHeight,lines,style) : x+node.width/2;
+    const textX = expanded ? groupHeadingX(at,node,text,typography,rowHeight,lines,style) : x+node.width/2;
     headings.push({ module,expanded,lines:text,style:fontStyle,x:textX,y:expanded?y+size+9:center });
     for (const p of node.ports ?? []) {
       if (!connected.has(p.id)) continue;
@@ -253,7 +217,7 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
     const common = `markerWidth="${arrowLength}" markerHeight="${arrowWidth}" refY="${center}" orient="auto" markerUnits="userSpaceOnUse"`;
     const color = paint(type.id);
     const open = style.arrowHead === 'open';
-    const inset = open ? Math.min(1.4,arrowWidth/4,lineWidth/2) : 0.5;
+    const inset = open ? style.arrowStrokeWidth/2 : 0;
     const arrowPaint = open ? `fill="none" stroke="${color}" stroke-width="${inset*2}" stroke-linecap="round" stroke-linejoin="round"` : `fill="${color}"`;
     const endX = arrowLength-inset;
     const baseX = open ? inset : 0;
@@ -261,8 +225,8 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
     const top = open ? inset : 0;
     const bottom = arrowWidth-top;
     const close = open ? '' : 'Z';
-    const end = `<marker id="${id}" ${common} refX="${endX}"><path d="M${baseX} ${top}L${tipX} ${center}L${baseX} ${bottom}${close}" ${arrowPaint}/></marker>`;
-    const start = `<marker id="${id}-start" ${common} refX="${inset}"><path d="M${arrowLength-baseX} ${top}L${arrowLength-tipX} ${center}L${arrowLength-baseX} ${bottom}${close}" ${arrowPaint}/></marker>`;
+    const end = `<marker id="${id}" ${common} refX="${arrowLength}"><path d="M${baseX} ${top}L${tipX} ${center}L${baseX} ${bottom}${close}" ${arrowPaint}/></marker>`;
+    const start = `<marker id="${id}-start" ${common} refX="0"><path d="M${arrowLength-baseX} ${top}L${arrowLength-tipX} ${center}L${arrowLength-baseX} ${bottom}${close}" ${arrowPaint}/></marker>`;
     return twoWayTypes.has(type.id) ? [end,start] : [end];
   });
   const paths = lines.map((line,i) => {
@@ -280,27 +244,23 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
   });
 
   const dots = junctions(lines).map(({ p,type }) => `<circle data-junction="${xml(type)}" cx="${n(p.x)}" cy="${n(p.y)}" r="${lineWidth+1}" fill="${paint(type)}"/>`);
-  const printMarks = style.numberedPrint && legend.entries.length ? printBadges(lines,new Map(legend.entries.map(entry => [entry.id,entry.code]))).map(p => {
-    return `<g data-print-key="${p.code}"><circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.radius}" fill="#FFFFFF" stroke="#222222"/><text x="${n(p.x)}" y="${n(p.y+3.5)}" text-anchor="middle" font-size="10" fill="#222222">${p.code}</text></g>`;
-  }) : [];
-
-  function image(family, fallback) {
+  function image(fallback) {
     const title = '<desc id="block-description">Module and connection diagram</desc>';
     const legendItems = legend.entries.map(type => (
-      `<g data-bus-type="${xml(type.id)}"><path d="M${type.x} ${n(type.y-style.legendText.size*5/14)}h${style.legendSwatchWidth}" stroke="${paint(type.id)}" stroke-width="${lineWidth}"/>${words(type.lines,type.x+style.legendSwatchWidth+9,type.y,{...style.legendText,leading:style.legendText.size+4,color:ink},fallback)}</g>`
+      `<g data-bus-type="${xml(type.id)}"><path d="M${type.x} ${n(type.y-style.legendText.size*5/14)}h${style.legendSwatchWidth}" stroke="${paint(type.id)}" stroke-width="${lineWidth}"/>${blockWords(type.lines,type.x+style.legendSwatchWidth+9,type.y,{...style.legendText,leading:style.legendText.size+4,color:ink},fallback)}</g>`
     ));
     const text = headings.map(item => {
-      const markup = words(item.lines,item.x,item.y,item.style,fallback);
+      const markup = blockWords(item.lines,item.x,item.y,item.style,fallback);
       return item.expanded ? `<g data-system-heading="${xml(item.module.id)}">${markup}</g>` : markup;
     });
-    const edgeText = labels.map(item => `<g data-connection-label="${xml(item.edge.id)}">${words(item.edge.lines,item.x,item.y,{...style.connectionText,leading:style.connectionText.size+4,color:ink,anchor:'middle'},fallback)}</g>`);
+    const edgeText = labels.map(item => `<g data-connection-label="${xml(item.edge.id)}">${blockWords(item.edge.lines,item.x,item.y,{...style.connectionText,leading:style.connectionText.size+4,color:ink,anchor:'middle'},fallback)}</g>`);
     return [
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${family}" role="img" aria-labelledby="block-description">`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="block-description">`,
       title, `<defs>${definitions.join('')}${masks.join('')}</defs>`,
       ...(legendItems.length ? [`<g data-legend="top-left">${legendItems.join('')}</g>`] : []),
       `<g data-plot="block-diagram" transform="translate(${margin} ${legend.height})">`,
       ...groups, `<g fill="none" stroke-width="${lineWidth}" stroke-linejoin="${style.lineJoin}">${paths.join('')}</g>`,
-      ...dots, ...ports, ...text, ...edgeText, ...printMarks, '</g></svg>'
+      ...dots, ...ports, ...text, ...edgeText, '</g></svg>'
     ].join('\n');
   }
   return image;
@@ -326,13 +286,12 @@ export async function renderBlock(model, fallback) {
   geometry.labels = placement.labels;
   const used = new Set(geometry.lines.map(line => line.edge.type));
   const types = [...model.busTypes.values()].filter(type => used.has(type.id));
-  const print = style.monochrome;
   const { legend: showLegend, lineColor } = model.appearance;
-  const colors = showLegend && !print ? colorsFor([...model.busTypes.values()],model.config.colorSeed,style.surfaces,style.palette) : null;
-  const paint = type => !showLegend ? lineColor : print ? '#222222' : colors.get(type);
+  const colors = showLegend ? colorsFor([...model.busTypes.values()],model.config.colorSeed,style.surfaces,style.palette) : null;
+  const paint = type => colors?.get(type) ?? lineColor;
   const width = Math.ceil(Math.max(250, layout.graph.width + 2*margin));
   const legend = legendLayout(showLegend ? types : [],width,style);
   const height = Math.ceil(layout.graph.height + legend.height + margin);
   const image = drawDiagram(geometry,legend,types,paint,width,height,style,model.config.boundaryMarkers);
-  return { svg: image(style.svgFont), raster: fallback ? image(style.pngFont,fallback) : undefined };
+  return { svg: image(), raster: fallback ? image(fallback) : undefined };
 }

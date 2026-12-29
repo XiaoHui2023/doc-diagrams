@@ -30,13 +30,26 @@ function buildModel(config) {
   if (config.style && config.style !== 'dark' && !styleNames.includes(config.style)) {
     throw new Error(`/style: unknown visual style "${config.style}" (choose ${styleNames.join(', ')})`);
   }
-  const style = resolveBlockStyle(config.style,config.visual,config.lineStyle);
   const preset = themes[config.theme];
-  const appearance = {
-    legend: config.legend ?? preset?.legend ?? true,
-    connectionLabels: config.connectionLabels ?? preset?.connectionLabels ?? 'explicit',
-    lineColor: (config.lineColor ?? style.lineColor).toUpperCase()
-  };
+  const legend = config.legend ?? (config.lineStyle !== 'print' && (preset?.legend ?? false));
+  const connectionLabels = config.connectionLabels ?? (legend ? 'none' : config.theme === 'platform' ? 'type' : 'explicit');
+  if (legend && config.lineStyle === 'print') {
+    throw new Error('/lineStyle: a bus legend requires color; set legend to false for monochrome lines');
+  }
+  if (legend && connectionLabels === 'type') {
+    throw new Error('/connectionLabels: a bus legend already identifies the types; use none or a distinct instance label');
+  }
+  const style = resolveBlockStyle(config.style, config.visual, config.lineStyle ?? (legend ? 'color' : undefined));
+  if (style.arrowWidth <= style.lineWidth) {
+    throw new Error('/visual/arrowWidth: the head must be wider than its line so the direction is visible');
+  }
+  if (config.visual?.arrowStrokeWidth !== undefined && style.arrowHead !== 'open') {
+    throw new Error('/visual/arrowStrokeWidth: set arrowHead to open when specifying an outline stroke');
+  }
+  if (style.arrowHead === 'open' && style.arrowStrokeWidth * 2 >= Math.min(style.arrowLength, style.arrowWidth)) {
+    throw new Error('/visual/arrowStrokeWidth: use less than half of the arrow length and width');
+  }
+  const appearance = {legend, connectionLabels, lineColor: (config.lineColor ?? style.lineColor).toUpperCase()};
   const surfaces = new Set([...lightPageSurfaces,...[style.systemFill,style.subsystemFill,style.moduleFill].filter(fill => fill !== 'none')]);
   const points = config.boundaryMarkers?.points;
   if (points) {
@@ -75,7 +88,7 @@ function buildModel(config) {
   if (!appearance.legend && !hasContrast(appearance.lineColor,3)) {
     throw new Error('/lineColor: lines need 3:1 contrast on diagram surfaces');
   }
-  if (appearance.legend && !style.monochrome &&
+  if (appearance.legend &&
       (style.palette.some(color => !hasContrast(color,3)) || new Set(style.palette).size !== style.palette.length)) {
     throw new Error('/visual/palette: palette colors must be unique and have 3:1 contrast on diagram surfaces');
   }
@@ -86,7 +99,7 @@ function buildModel(config) {
     const field = `/busTypes/${index}`;
     const name = visibleText(input.name, `${field}/name`);
     const color = input.color?.toUpperCase();
-    if (color && appearance.legend && !style.monochrome && !hasContrast(color,3)) {
+    if (color && appearance.legend && !hasContrast(color,3)) {
       throw new Error(`${field}/color: bus color needs 3:1 contrast on diagram surfaces`);
     }
     if (names.has(name)) throw new Error(`${field}/name: duplicate bus type name "${name}"`);
@@ -115,6 +128,11 @@ function buildModel(config) {
     }
   }
 
+  const namedInstances = legend && connectionLabels === 'explicit' ? new Map() : null;
+  const instances = new Map();
+  if (namedInstances) {
+    for (const {type} of config.connections) instances.set(type, (instances.get(type) ?? 0) + 1);
+  }
   const connections = new Map();
   for (const [index, input] of config.connections.entries()) {
     const field = `/connections/${index}`;
@@ -129,6 +147,14 @@ function buildModel(config) {
     const widths = new Set([input.width, type.width, from.port?.width, to.port?.width].filter(Boolean));
     if (widths.size > 1) throw new Error(`${field}/width: conflicting widths (${[...widths].join(', ')})`);
     const explicit = input.label && visibleText(input.label, `${field}/label`);
+    if (namedInstances && explicit) {
+      const used = namedInstances.get(type.id) ?? new Set();
+      if (instances.get(type.id) < 2 || explicit === type.name || used.has(explicit)) {
+        throw new Error(`${field}/label: with a bus legend, label only repeated bus types with distinct instance names`);
+      }
+      used.add(explicit);
+      namedInstances.set(type.id, used);
+    }
     const label = appearance.connectionLabels === 'none' ? undefined
       : explicit ?? (appearance.connectionLabels === 'type' ? type.name : undefined);
     insert(connections, input.id, { ...input, label, from, to, bidirectional }, `${field}/id`);

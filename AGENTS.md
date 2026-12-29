@@ -9,7 +9,7 @@
 
 1. 从架构说明或 RTL 提取宏观模块归属、边界端口和总线类型。以 `examples/block-rtl.json` 为模板，保持 `version: 1`、`kind: "block-diagram"` 和稳定的模块、端口、类型 ID。
 2. 先用 `doc-diagrams block-diagram <配置> --check` 校验，再用相同入口生成图。端口方向、位宽和模块归属应能从原设计核对。优先用 `type` 引用总线，密集图可对照 `examples/block-dense.json`。
-3. 按图的用途选 `rtl` 或 `platform` 预设。检查线路起止、颜色或线旁名称，以及目标宽度下的可读性。 [框图配置手册](docs/block-diagram-config.md)
+3. 按用途选彩色 RTL 图例、单色平台标签或默认黑白出版。不要在同一张普通示范图中重复写总线图例与线旁类型。按目标版心检查箭头方向、线宽、系统名和模块名的字体层级。 [框图配置手册](docs/block-diagram-config.md)
 
 ## 上传与发布
 

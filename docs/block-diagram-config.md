@@ -15,10 +15,24 @@ bin/doc-diagrams block-diagram examples/block-dense.json --out diagrams/dense --
 | --- | --- | --- |
 | RTL 结构 | `"theme": "rtl"` | 彩色线路、左上角图例、无线旁文字。 [示例](../examples/block-rtl.json) |
 | 验证环境或平台 | `"theme": "platform"` | 关闭图例，线路和箭头统一为深蓝灰 `#334155`。线旁优先显示 `label`，省略时使用连接类型名。 [示例](../examples/block-platform.json) |
+| 黑白出版 | 省略 `theme` 和 `style` | 净黑统一线色、透明画布。保留配置里的显式关系名。 [示例](../examples/styles/publication.json) |
 
-预设只影响出图样式。所有模块层级、端口和连接字段都通用。可分别覆盖 `legend`、`lineColor` 和 `connectionLabels`，例如将平台预设的线色设为 `#36515A`。省略 `theme` 时默认显示图例和显式线旁文字。默认 `publication` 用黑白线条和原始总线名；若要彩色总线，可设 `style: "classic"` 或 `lineStyle: "color"`。已有旧版 JSON 可直接交给通用命令，获得通用文件名。
+`theme` 选表达方式，`style` 选字号、边框、箭头等视觉风格。RTL 打开图例时使用总线分类色，即使沿用 `publication` 的直角与细线。单色模式统一线色并通过必要的线名表达关系。
 
-用 `style` 可选择九种浅色文档风格，默认为无自动序号的 `publication`。画布保持透明。通过 `visual` 调整布局间距、字体、字号、线宽、箭头、图例尺寸、边框与局部填色。[美术风格配置与完整示例](block-diagram-styles.md)
+- RTL 初始配置 `{"theme":"rtl","style":"classic"}`。同类型同色，图例左上，每种类型只有一项。
+- 平台初始配置 `{"theme":"platform","style":"outline","connectionLabels":"explicit"}`。省略 `connectionLabels` 时，优先使用 `label`，否则显示类型名称。
+- 黑白出版 `{"style":"publication","lineStyle":"print","legend":false}`。这是黑白输出，可只给关键线填 `label`。不生成数字或序号。
+
+### 反例和迁移
+
+| 反例 | `--check` 预期 | 改法 |
+| --- | --- | --- |
+| `{"legend":true,"lineStyle":"print","connectionLabels":"explicit"}` | `/lineStyle` 拒绝无分类色的图例。 | 印刷设 `legend:false`。需要图例时用彩色模式。 |
+| `{"theme":"rtl","connectionLabels":"type"}` | `/connectionLabels` 拒绝重复展示总线类型。 | 采用 `none`。 |
+| 图例中有「数据总线」，又给线路填 `label: "数据总线"` | `/connections/<序号>/label` 拒绝重复。 | 从类型图例读类别；仅在同类型有多条、需要消歧时显式使用 `connectionLabels: "explicit"` 并给出不同实例名，例如 `DMA0` 和 `DMA1`。单例和重复的实例名也会被拒绝。 |
+| 旧 `lineStyle: "print"` 使用编号图例 | 印刷默认关闭图例并取消自动编号。显式打开图例要求改配置。 | 需要类别时在关键线上写名字，或者用彩色 RTL 版本。 |
+
+用 `style` 可选择九种浅色风格，默认 `publication`。画布保持透明，`visual` 可分别覆盖箭头、字体层级、间距和轮廓。 [详细风格与验收规范](block-diagram-styles.md)
 
 ## 从小配置开始
 
@@ -53,20 +67,20 @@ bin/doc-diagrams block-diagram examples/block-dense.json --out diagrams/dense --
 | `modules` | 模块 `id` 全图唯一。写真实模块名和实际包含关系。只有显式的父模块才绘制容器。父模块支持浅色 `fill` 和 `collapsed: true`。 |
 | `ports` | 端口 ID 在所属模块内唯一。用 `模块ID:端口ID` 引用，省略端口时自动选择模块边缘。端口方向为 `in`、`out`、`bidirectional`，从容器外侧看。容器内的输入端口可以给子模块发送信号，输出端口可以接收子模块结果。 |
 | `ports[].side` | 为 `north`、`east`、`south` 或 `west`。同侧端口按数组顺序在图上从左到右或从上到下排。 |
-| `busTypes` | 类型 ID 和名称各自唯一。每个已出图的类型占左上角图例一项。可选 `description` 留给配置作者，`color` 可用于固定项目或跨图统一用色。 |
+| `busTypes` | 类型 ID 和名称各自唯一。图例开启时，每个已出图的类型占左上角图例一项。可选 `description` 留给配置作者，`color` 可用于固定项目或跨图统一用色。 |
 | `connections` | 每条连接声明独立 ID、总线类型及起止端点。`direction` 默认 `forward`，设为 `bidirectional` 时在两端画方向标记。需要控制主路径时可给对应连接设 `role: "main"`。 |
 | `label` 和 `width` | `label` 是连接实例名称，按出图选项显示。同类型的多路连接需要消歧时，可以只给其中一条指定名称。端口、类型及连接可声明位宽，已声明的位宽须一致。位宽和载荷说明留在配置或接口文档。 |
 | `legend` | `true` 显示左上图例，`false` 关闭图例并将所有线路、箭头和分支点统一为 `lineColor`。 |
 | `lineColor` | 图例关闭时的统一线色，经典风格默认深蓝灰 `#334155`。使用六位十六进制色值，并与图面底色满足 3:1 对比度。 |
 | `connectionLabels` | `none` 隐藏线旁文字，`explicit` 只显示配置中的 `label`，`type` 优先显示 `label`，省略时用类型名。 |
 | `direction` | 自动布局方向，默认为 `right`，另支持 `down`。 |
-| `lineStyle` | 大多数风格默认 `color`，出版风格默认 `print`。打印时，图例开启会显示黑色线路与编号，图例关闭则沿用统一线色并省略编号。 |
+| `lineStyle` | 大多数风格默认 `color`，出版风格默认 `print`。打印模式关闭图例，沿用统一线色。显式打开图例时必须使用 `color`。 |
 | `boundaryMarkers` | 默认 `false`，示例均关闭。设为 `true` 在系统或子系统的已连接具名边界端口画小方块。可改为 `{"shape":"circle"}`、`{"shape":"diamond"}` 或自定义多边形。 |
 | `colorSeed` | 可选的非负 32 位整数。设为不同值可重新分配自动颜色，同一配置重复生成时可复现。显式 `color` 优先。 |
 
 通过 `collapsed: true` 收起一个子系统时，图面仍保留该系统与其他模块的连线。系统内部的连线在展开视图中显示。用 [完整样例](../examples/block-dense.json) 对照。单栏排版优先使用概览和展开图，全文宽度足够时可直接使用完整图。
 
-自动配色从有足够背景对比度的候选色中选取。每次优先选与现有颜色最近距离最大的候选色，距离在 Oklab 中计算。显式颜色也参与比较。同一组类型 ID 配合相同种子会得到可重现的分配，同类型的多条连线共用图例和颜色。对跨文档的颜色有严格约定时，显式写 `color`。大量类型仍可分配不同颜色，密集图或灰度打印可使用 `print` 的编号辅助识别。自定义总线色需满足相对亮度至多 0.22，自定义父模块底色至少 0.78。
+自动配色从有足够背景对比度的候选色中选取。每次优先选与现有颜色最近距离最大的候选色，距离在 Oklab 中计算。显式颜色也参与比较。同一组类型 ID 配合相同种子会得到可重现的分配，同类型的多条连线共用图例和颜色。对跨文档的颜色有严格约定时，显式写 `color`。大量类型仍可分配不同颜色，灰度打印可用简洁的线旁名称注明关键关系。自定义总线色需满足相对亮度至多 0.22，自定义父模块底色至少 0.78。
 
 自定义形状使用以端口为中心、范围在 `[-1, 1]` 的顶点坐标。以下配置会画三角形。
 
@@ -80,4 +94,4 @@ Eclipse ELK Layered 对模块分层，拥挤时安排通道和正交路由。显
 
 参考工业框图的层级和连线后，保留宏观模块边界、正交总线和简洁的线色映射。 [OpenTitan Earl Grey 总览](https://opentitan.org/book/hw/top_earlgrey/doc/specification.html#overview) · [AMD AXI Interconnect 框图](https://docs.amd.com/r/en-US/pg059-axi-interconnect/Product-Specification) · [Intel Agilex 总线图例](https://cdrdv2-public.intel.com/667113/mnl-1100-683567-667113.pdf#page=89) · [ELK Layered](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)
 
-自动验收可运行 `python tests/check_block.py`。该入口检查小型图、两级嵌套的完整图及折叠图、13 类总线、线旁可选标签、灰度编号、固定端点、SVG/PNG 及常见配置错误。
+自动验收可运行 `python tests/check_block.py`。该入口检查小型图、两级嵌套的完整图及折叠图、13 类总线、线旁可选标签、图例与标签组合、固定端点、SVG/PNG 及常见配置错误。

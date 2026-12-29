@@ -43,14 +43,15 @@ function swapAxes(node) {
 
 export async function layoutBlock(model, labelSpacing = 1) {
   const style = model.style;
-  const labelSize = style.connectionText.size;
+  const label = style.connectionText;
+  const labelSize = label.size;
   const {nodeGap,layerGap,groupPadding,moduleMinWidth,labelMaxWidth} = style.layout;
-  const texts = new Map([...model.connections.values()].map(edge => [edge.id,style.wrap(edge.label,labelSize,labelMaxWidth)]));
+  const texts = new Map([...model.connections.values()].map(edge => [edge.id,label.wrap(edge.label,labelMaxWidth)]));
   let labelWidth = 0;
   let labelHeight = 0;
   for (const lines of texts.values()) {
     if (!lines.length) continue;
-    labelWidth = Math.max(labelWidth,...lines.map(line => style.measure(line,labelSize)));
+    labelWidth = Math.max(labelWidth,...lines.map(line => label.measure(line)));
     labelHeight = Math.max(labelHeight,lines.length*(labelSize+4));
   }
   const sideways = model.config.direction !== 'down';
@@ -83,11 +84,12 @@ export async function layoutBlock(model, labelSpacing = 1) {
   const headings = new Map();
   for (const module of model.modules.values()) {
     if (module.folded) continue;
-    const {size,weight} = module.modules ? style.systemText : style.moduleText;
+    const typography = module.modules ? style.systemText : style.moduleText;
+    const {size} = typography;
     const expanded = module.modules && !module.collapsed;
-    const lines = style.wrap(module.name,size,expanded ? 320 : 210);
+    const lines = typography.wrap(module.name,expanded ? 320 : 210);
     const ports = portList(module,sideways);
-    const width = Math.ceil(Math.max(moduleMinWidth, ...lines.map(line => style.measure(line,size) + 28)));
+    const width = Math.ceil(Math.max(moduleMinWidth, ...lines.map(line => typography.measure(line) + 28)));
     const rowHeight = size + 4;
     const height = Math.max(48, lines.length * rowHeight + 19);
     const node = {
@@ -111,7 +113,7 @@ export async function layoutBlock(model, labelSpacing = 1) {
       node.layoutOptions['elk.nodeSize.minimum'] = `(${node.width},${node.height})`;
     }
     graphNodes.set(module.id, node);
-    headings.set(node.id, { module, lines, size, weight, rowHeight, expanded });
+    headings.set(node.id, { module, lines, typography, rowHeight, expanded });
     const parent = graphNodes.get(module.ancestors.at(-1)) ?? graph;
     parent.children.push(node);
   }

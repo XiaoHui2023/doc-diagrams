@@ -52,7 +52,7 @@ def inspect(out, config, *, removed=()):
     assert struct.unpack(">II", png[16:24]) == tuple(int(root.get(k))*2 for k in ("width","height"))
     assert not list(root.iter(SVG+"title"))
     legend = root.find(".//*[@data-legend='top-left']")
-    show_legend = config.get("legend",config.get("theme")!="platform")
+    show_legend = config.get("legend",config.get("theme")=="rtl" and config.get("lineStyle")!="print")
     plot = root.find(".//*[@data-plot='block-diagram']")
     top = float(re.search(r"translate\([\d.]+ ([\d.]+)\)", plot.get("transform"))[1])
     if legend is not None:
@@ -100,23 +100,11 @@ def inspect(out, config, *, removed=()):
     expected_types = {e["type"] for e in expected.values()} if show_legend else set()
     assert set(swatches) == expected_types
     assert (legend is not None) == bool(expected_types)
-    print_mode = config.get("lineStyle") == "print"
-    if not show_legend:
-        assert not plot.findall(".//*[@data-print-key]")
-    elif not print_mode:
-        assert len({pair[0] for pair in swatches.values()}) == len(swatches)
-        for entry in config["busTypes"]:
-            if entry["id"] in swatches:
-                assert swatches[entry["id"]][1].replace(" ", "") == entry["name"].replace(" ", "")
-    else:
-        assert all(pair[0] == "#222222" for pair in swatches.values())
-        marks = [
-            tuple(float(e.get(k)) for k in ("cx","cy","r"))
-            for e in plot.findall(".//*[@data-print-key]/"+SVG+"circle")
-        ]
-        assert len(marks) == len(expected)
-        for (x,y,r),(a,b,c) in combinations(marks,2):
-            assert math.hypot(x-a,y-b) >= r+c-0.1
+    assert not plot.findall(".//*[@data-print-key]")
+    assert len({pair[0] for pair in swatches.values()}) == len(swatches)
+    for entry in config["busTypes"]:
+        if entry["id"] in swatches:
+            assert swatches[entry["id"]][1].replace(" ", "") == entry["name"].replace(" ", "")
     routes = {}
     for line in plot.findall(".//*[@data-connection]"):
         id_ = line.get("data-connection")
@@ -147,8 +135,7 @@ def inspect(out, config, *, removed=()):
                 for node, bounds in groups.items():
                     if node not in allowed:
                         assert not crosses(a,b,bounds), (id_,node)
-    preset = {"rtl":"none","platform":"type"}
-    mode = config.get("connectionLabels",preset.get(config.get("theme"),"explicit"))
+    mode = config.get("connectionLabels","none" if show_legend else "type" if config.get("theme")=="platform" else "explicit")
     names = {entry["id"]:entry["name"] for entry in config["busTypes"]}
     expected_labels = {} if mode == "none" else {
         item["id"]: item.get("label",names[item["type"]]).replace(" ","")
@@ -263,7 +250,7 @@ def test():
         }
         invoke(write(folded,"overview"), "--out", base/"overview")
         folded_root,_ = inspect(base/"overview",folded,removed=removed)
-        assert 16*720/int(folded_root.get("width")) >= 12
+        assert 15*720/int(folded_root.get("width")) >= 12
 
         edited = copy.deepcopy(small)
         edited["connectionLabels"] = "explicit"
@@ -272,7 +259,7 @@ def test():
         invoke(write(edited,"labels"), "--out", base/"labels")
         r,_ = inspect(base/"labels",edited)
         line = r.find(".//*[@data-connection='bidirectional']")
-        for key,ref in [("marker-start","0.5"),("marker-end","8.5")]:
+        for key,ref in [("marker-start","0"),("marker-end","9")]:
             marker = r.find(f".//*[@id='{line.get(key)[5:-1]}']")
             assert marker.get("orient") == "auto" and marker.get("refX") == ref
         assert "读回資料𣎴" in "".join(r.find(".//*[@data-connection-label='output_data']").itertext())
@@ -295,7 +282,7 @@ def test():
         invoke(small_path, "--out", base/"only-png", "--format", "png")
         assert set(p.suffix for p in (base/"only-svg").iterdir()) == {".svg"}
         assert set(p.suffix for p in (base/"only-png").iterdir()) == {".png"}
-    print("Block diagram config, nested and folded geometry, fixed endpoints, 13-color legend, print keys, labels, formats and invalid inputs verified.")
+    print("Block diagram config, nested and folded geometry, fixed endpoints, 13-color legend, monochrome printing, labels, formats and invalid inputs verified.")
 
 
 if __name__ == "__main__":

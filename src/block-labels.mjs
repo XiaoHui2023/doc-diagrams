@@ -56,7 +56,7 @@ export function placeBlockLabels(nodes,lines,width,height,style) {
   const fontSize = style.connectionText.size;
   const leading = fontSize+4;
   const planned = [...routes.values()].map(({edge,segments}) => {
-    const labelWidth = Math.ceil(Math.max(...edge.lines.map(line => style.measure(line,fontSize)))) + 6;
+    const labelWidth = Math.ceil(Math.max(...edge.lines.map(line => style.connectionText.measure(line)))) + 6;
     const labelHeight = (edge.lines.length-1)*leading + fontSize+2;
     const options = candidates(segments,labelWidth,labelHeight).map(option => {
       const {box} = option;
