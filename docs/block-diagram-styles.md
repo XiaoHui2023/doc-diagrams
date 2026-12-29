@@ -59,7 +59,7 @@ bin/doc-diagrams block-diagram examples/styles/blueprint.json --out diagrams/blu
 
 ## 实测与选型
 
-合成到白色 `#FFFFFF`、冷灰 `#F1F5F9` 与暖白 `#FAF7F2` 页面做检查。九份样图均无 SVG 画布矩形，PNG 四角均为零 Alpha。以三种页面色和所有局部填色计算，最低文字、线路和模块边框对比分别为 **10.96:1、3.61:1 和 3.97:1**。按 W3C 的 4.5:1 与 3:1 阈值分别筛查文字与理解图形所需的线和边界。源文件预检还验证端点位置、正交性、无穿越无关模块、总线图例一致性与灰阶编号。 [W3C 文字对比](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [W3C 图形对比](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+合成到白色 `#FFFFFF`、冷灰 `#F1F5F9` 与暖白 `#FAF7F2` 页面做检查。九份样图均无 SVG 画布矩形，PNG 四角均为零 Alpha。以三种页面色和所有局部填色计算，最低文字、线路和模块边框对比分别为 **10.96:1、3.61:1 和 3.97:1**。按 W3C 的 4.5:1 与 3:1 阈值分别筛查文字与理解图形所需的线和边界。源文件预检还验证端点位置、正交性、无穿越无关模块、复杂纵向图中的系统名避线、总线图例一致性与灰阶编号。 [W3C 文字对比](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [W3C 图形对比](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
 
 同拓扑样图有 7 个框、8 条线路、4 个转折，均未需要交叉遮断。紧凑版宽 982 px，经典版 1110 px，演示版 1273 px。按 768 px 页面显示时，主要文字的最小等效字号只有 9.4–9.7 px；按 1024 px 显示约为 12.0–13.0 px。判断窄栏效果应结合原图宽度和标签密度。
 

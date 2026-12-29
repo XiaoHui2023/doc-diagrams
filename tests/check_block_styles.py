@@ -6,7 +6,7 @@ import tempfile
 import zlib
 from xml.etree import ElementTree as ET
 
-from check_block import ROOT, SVG, inspect, invoke
+from check_block import POINT, ROOT, SVG, crosses, inspect, invoke
 
 
 def luminance(color):
@@ -146,6 +146,15 @@ def test():
                 connection["label"] = selected_labels[connection["id"]]
         invoke(save(dense,"dense-down"),"--out",work/"dense-down")
         inspect(work/"dense-down",dense)
+        dense_root,_ = parse(work/"dense-down")
+        routes = [[tuple(map(float,pair)) for pair in POINT.findall(route.get("d"))]
+                  for route in dense_root.findall(".//*[@data-connection]")]
+        headings = dense_root.findall(f".//*[@data-system-heading]/{SVG}text")
+        assert len(headings) == 3
+        for heading in headings:
+            x,y,size = (float(heading.get(key)) for key in ("x","y","font-size"))
+            box = (x,y-size,x+len("".join(heading.itertext()))*size,y+3)
+            assert not any(crosses(a,b,box) for route in routes for a,b in zip(route,route[1:]))
 
         bad = {**source,"style":"outline","visual":{"textColor":"#EEEEEE"}}
         error = invoke(save(bad,"contrast"),"--check",success=False).stderr

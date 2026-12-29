@@ -193,11 +193,32 @@ function boundaryMarker(setting, x, y, style) {
   }
 }
 
+function groupHeadingX(at, node, text, size, rowHeight, routes, style) {
+  const preferred = at.x + style.layout.groupPadding - 4;
+  const width = Math.max(...text.map(line => style.measure(line,size)));
+  const top = at.y + 5;
+  const bottom = at.y + 12 + size + (text.length-1)*rowHeight;
+  const clearance = style.lineWidth/2 + 3;
+  const spans = routes.flatMap(route => route.segments)
+    .filter(([a,b]) => Math.min(a.y,b.y) < bottom && Math.max(a.y,b.y) > top)
+    .map(([a,b]) => [Math.min(a.x,b.x)-clearance,Math.max(a.x,b.x)+clearance]);
+  if (spans.every(([left,right]) => preferred+width <= left || preferred >= right)) return preferred;
+  const minimum = at.x + 8;
+  const maximum = at.x + node.width - 8 - width;
+  spans.sort(([a],[b]) => a-b);
+  let x = minimum;
+  for (const [left,right] of spans) {
+    if (x+width <= left) break;
+    x = Math.max(x,right);
+  }
+  return x <= maximum ? x : preferred;
+}
+
 function drawDiagram(geometry, legend, types, paint, width, height, style, boundaryMarkers) {
   const { nodes, lines, labels } = geometry;
   const print = style.monochrome;
   const ink = style.textColor;
-  const {margin,groupPadding} = style.layout;
+  const {margin} = style.layout;
   const groups = [];
   const headings = [];
   const ports = [];
@@ -209,7 +230,8 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
     groups.push(`<rect data-module="${xml(module.id)}" x="${n(x)}" y="${n(y)}" width="${n(node.width)}" height="${n(node.height)}" rx="${expanded ? style.systemRadius : style.moduleRadius}" fill="${fill}" stroke="${expanded ? style.systemBorderColor : style.moduleBorderColor}" stroke-width="${expanded ? style.systemBorderWidth : style.moduleBorderWidth}"/>`);
     const fontStyle = { size, leading: rowHeight, weight, color: ink, anchor: expanded ? 'start' : 'middle' };
     const center = y + (node.height - (text.length-1)*rowHeight)/2 + size*0.34;
-    headings.push({ lines: text, style: fontStyle, x: x+(expanded?groupPadding-4:node.width/2), y: expanded?y+size+9:center });
+    const textX = expanded ? groupHeadingX(at,node,text,size,rowHeight,lines,style) : x+node.width/2;
+    headings.push({ module,expanded,lines:text,style:fontStyle,x:textX,y:expanded?y+size+9:center });
     for (const p of node.ports ?? []) {
       if (!connected.has(p.id)) continue;
       const portX = x+p.x;
@@ -267,7 +289,10 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
     const legendItems = legend.entries.map(type => (
       `<g data-bus-type="${xml(type.id)}"><path d="M${type.x} ${n(type.y-style.legendText.size*5/14)}h${style.legendSwatchWidth}" stroke="${paint(type.id)}" stroke-width="${lineWidth}"/>${words(type.lines,type.x+style.legendSwatchWidth+9,type.y,{...style.legendText,leading:style.legendText.size+4,color:ink},fallback)}</g>`
     ));
-    const text = headings.map(item => words(item.lines,item.x,item.y,item.style,fallback));
+    const text = headings.map(item => {
+      const markup = words(item.lines,item.x,item.y,item.style,fallback);
+      return item.expanded ? `<g data-system-heading="${xml(item.module.id)}">${markup}</g>` : markup;
+    });
     const edgeText = labels.map(item => `<g data-connection-label="${xml(item.edge.id)}">${words(item.edge.lines,item.x,item.y,{...style.connectionText,leading:style.connectionText.size+4,color:ink,anchor:'middle'},fallback)}</g>`);
     return [
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${family}" role="img" aria-labelledby="block-description">`,
