@@ -21,7 +21,7 @@ const overrides = {
     palette: ['#0056A2','#006B57','#952357','#834415','#594597','#3C6220']
   },
   publication: {
-    systemFill: '#F4F4F4', subsystemFill: '#FAFAFA', borderColor: '#363636', textColor: '#111111',
+    font: 'roboto', systemFill: '#F4F4F4', subsystemFill: '#FAFAFA', borderColor: '#363636', textColor: '#111111',
     lineColor: '#111111', lineWidth: 1.6, arrowLength: 7, arrowWidth: 6,
     systemRadius: 0, moduleRadius: 0, monochrome: true, lineJoin: 'miter', moduleText: {weight: 400},
     palette: ['#1D4E89','#146252','#7D2353','#8A4616','#563575','#405B1D']
@@ -74,7 +74,7 @@ export const lightPageSurfaces = ['#FFFFFF', '#F1F5F9', '#FAF7F2'];
 const roles = ['systemText','moduleText','connectionText','legendText'];
 const families = { roboto: 'Roboto', 'plex-mono': 'IBM Plex Mono' };
 
-export function resolveBlockStyle(name = 'classic', visual = {}, mode) {
+export function resolveBlockStyle(name = 'publication', visual = {}, mode) {
   const preset = overrides[name === 'dark' ? 'outline' : name];
   const style = {...base,...preset,...visual,layout:{...base.layout,...preset.layout,...visual.layout}};
   for (const role of roles) style[role] = {...base[role],...preset[role],...visual[role]};
@@ -82,15 +82,16 @@ export function resolveBlockStyle(name = 'classic', visual = {}, mode) {
   if (monochrome) {
     Object.assign(style,{
       systemFill: 'none', subsystemFill: 'none', moduleFill: 'none',
-      textColor: '#182738', borderColor: visual.borderColor ?? (name === 'classic' ? base.borderColor : '#3F4B5B'),
-      lineColor: visual.lineColor ?? '#334155'
+      textColor: name === 'publication' ? style.textColor : '#182738',
+      borderColor: visual.borderColor ?? (name === 'publication' ? preset.borderColor : name === 'classic' ? base.borderColor : '#3F4B5B'),
+      lineColor: visual.lineColor ?? (name === 'publication' ? preset.lineColor : '#334155')
     });
   }
   style.systemBorderColor ??= style.borderColor;
   style.moduleBorderColor ??= style.borderColor;
   const family = families[style.font];
   const fixedWidth = style.font === 'plex-mono';
-  return {...style,monochrome,
+  return {...style,monochrome,numberedPrint: monochrome && name !== 'publication',
     svgFont: family ? `${family}, ${font}` : font,
     pngFont: family ? `${family}, ${rasterFont}` : rasterFont,
     measure: (text,size) => textWidth(text,size,fixedWidth),

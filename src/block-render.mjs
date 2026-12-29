@@ -149,7 +149,7 @@ function diagramGeometry(layout) {
   return { nodes, lines };
 }
 
-function legendLayout(types, width, print, style) {
+function legendLayout(types, width, style) {
   const {margin} = style.layout;
   const right = width - margin;
   let x = margin;
@@ -160,7 +160,7 @@ function legendLayout(types, width, print, style) {
   const entries = [];
   for (const [index,type] of types.entries()) {
     const code = index + 1;
-    const lines = style.wrap(print ? `${code}  ${type.name}` : type.name,size,Math.max(120,Math.min(220,width-80)));
+    const lines = style.wrap(style.numberedPrint ? `${code}  ${type.name}` : type.name,size,Math.max(120,Math.min(220,width-80)));
     const space = Math.ceil(Math.max(...lines.map(line => style.measure(line,size))) + style.legendSwatchWidth + 29);
     if (x > margin && (x + space > right || rowCount === style.legendColumns)) {
       x = margin;
@@ -280,7 +280,7 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
   });
 
   const dots = junctions(lines).map(({ p,type }) => `<circle data-junction="${xml(type)}" cx="${n(p.x)}" cy="${n(p.y)}" r="${lineWidth+1}" fill="${paint(type)}"/>`);
-  const printMarks = print && legend.entries.length ? printBadges(lines,new Map(legend.entries.map(entry => [entry.id,entry.code]))).map(p => {
+  const printMarks = style.numberedPrint && legend.entries.length ? printBadges(lines,new Map(legend.entries.map(entry => [entry.id,entry.code]))).map(p => {
     return `<g data-print-key="${p.code}"><circle cx="${n(p.x)}" cy="${n(p.y)}" r="${p.radius}" fill="#FFFFFF" stroke="#222222"/><text x="${n(p.x)}" y="${n(p.y+3.5)}" text-anchor="middle" font-size="10" fill="#222222">${p.code}</text></g>`;
   }) : [];
 
@@ -331,7 +331,7 @@ export async function renderBlock(model, fallback) {
   const colors = showLegend && !print ? colorsFor([...model.busTypes.values()],model.config.colorSeed,style.surfaces,style.palette) : null;
   const paint = type => !showLegend ? lineColor : print ? '#222222' : colors.get(type);
   const width = Math.ceil(Math.max(250, layout.graph.width + 2*margin));
-  const legend = legendLayout(showLegend ? types : [],width,print,style);
+  const legend = legendLayout(showLegend ? types : [],width,style);
   const height = Math.ceil(layout.graph.height + legend.height + margin);
   const image = drawDiagram(geometry,legend,types,paint,width,height,style,model.config.boundaryMarkers);
   return { svg: image(style.svgFont), raster: fallback ? image(style.pngFont,fallback) : undefined };

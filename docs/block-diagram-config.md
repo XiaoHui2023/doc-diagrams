@@ -16,9 +16,9 @@ bin/doc-diagrams block-diagram examples/block-dense.json --out diagrams/dense --
 | RTL 结构 | `"theme": "rtl"` | 彩色线路、左上角图例、无线旁文字。 [示例](../examples/block-rtl.json) |
 | 验证环境或平台 | `"theme": "platform"` | 关闭图例，线路和箭头统一为深蓝灰 `#334155`。线旁优先显示 `label`，省略时使用连接类型名。 [示例](../examples/block-platform.json) |
 
-预设只影响出图样式。所有模块层级、端口和连接字段都通用。可分别覆盖 `legend`、`lineColor` 和 `connectionLabels`，例如将平台预设的线色设为 `#36515A`。没有指定预设时，默认保留彩色图例，只显示显式写入的线旁文字。已有旧版 JSON 可直接交给通用命令，获得通用文件名。
+预设只影响出图样式。所有模块层级、端口和连接字段都通用。可分别覆盖 `legend`、`lineColor` 和 `connectionLabels`，例如将平台预设的线色设为 `#36515A`。省略 `theme` 时默认显示图例和显式线旁文字。默认 `publication` 用黑白线条和原始总线名；若要彩色总线，可设 `style: "classic"` 或 `lineStyle: "color"`。已有旧版 JSON 可直接交给通用命令，获得通用文件名。
 
-用 `style` 可选择九种浅色文档风格。画布保持透明。通过 `visual` 调整布局间距、字体、字号、线宽、箭头、图例尺寸、边框与局部填色。[美术风格配置与完整示例](block-diagram-styles.md)
+用 `style` 可选择九种浅色文档风格，默认为无自动序号的 `publication`。画布保持透明。通过 `visual` 调整布局间距、字体、字号、线宽、箭头、图例尺寸、边框与局部填色。[美术风格配置与完整示例](block-diagram-styles.md)
 
 ## 从小配置开始
 

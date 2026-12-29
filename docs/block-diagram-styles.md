@@ -1,6 +1,6 @@
 # 浅色文档框图风格
 
-SVG 画布透明，PNG 的空白区域带透明通道，图中留白显示所在文档页的底色。系统、子系统与模块可以使用局部底色。`style` 选择视觉风格，`theme` 决定图例与线旁文字的默认显示。例如 RTL 用 `{"theme":"rtl","style":"classic"}`，平台用 `{"theme":"platform","style":"outline"}`。
+SVG 画布透明，PNG 的空白区域带透明通道，图中留白显示所在文档页的底色。系统、子系统与模块可以使用局部底色。`style` 选择视觉风格，`theme` 决定图例与线旁文字的默认显示。省略 `style` 时使用 `publication`。例如彩色 RTL 用 `{"theme":"rtl","style":"classic"}`，平台可用 `{"theme":"platform","style":"outline"}`。
 
 ```sh
 bin/doc-diagrams block-diagram examples/styles/blueprint.json --out diagrams/blueprint
@@ -14,7 +14,7 @@ bin/doc-diagrams block-diagram examples/styles/blueprint.json --out diagrams/blu
 | --- | --- | --- |
 | `classic` | 通用架构说明。浅蓝系统、浅绿子系统、逐级清晰的灰蓝边框，线宽 2.5 px。 | [经典](../examples/styles/classic.json) |
 | `compact` | 小型拓扑且页面版心有限。Roboto、紧凑分层、7 × 6 px 实心箭头；文字或线路密集时应重新看交叉数。 | [紧凑](../examples/styles/compact.json) |
-| `publication` | 黑白打印或论文。透明框内、直角细线，用编号和图例对应总线类型。 | [黑白出版](../examples/styles/publication.json) |
+| `publication`（默认） | 黑白文档或打印。画布与框内透明，直角细线，图例使用原始总线名，线路无自动数字标记。 | [黑白出版](../examples/styles/publication.json) |
 | `blueprint` | 端口与接口文档。低饱和蓝只位于系统和子系统；IBM Plex Mono 适合技术缩写与数字。 | [工程蓝图](../examples/styles/blueprint.json) |
 | `daylight` | 平台架构一览。薄荷色与淡蓝分层，Roboto 和大圆角。 | [清透绿蓝](../examples/styles/daylight.json) |
 | `warm` | 暖白或中性的设计说明。米色仅用于框内，边线采用深暖棕色。 | [暖纸](../examples/styles/warm.json) |
@@ -22,7 +22,7 @@ bin/doc-diagrams block-diagram examples/styles/blueprint.json --out diagrams/blu
 | `contrast` | 缩小、投影或视认性要求较高时。较粗边框与线条，连接文字使用粗体。 | [高对比](../examples/styles/contrast.json) |
 | `presentation` | 宽屏演示。系统、模块、连接文字为 23 / 19 / 16 px，箭头长宽为 12 × 10 px。 | [演示](../examples/styles/presentation.json) |
 
-旧 `style: "dark"` 仍能读取并迁移到 `outline`。旧 `visual.background` 接受原值，导出时直接使用透明画布。旧的浅色字或浅色线自定义如未达到可读性门槛，替换为当前风格的默认墨色。`publication` 的灰阶编号由印刷模式提供，显式设 `lineStyle: "color"` 可恢复分类色。
+旧 `style: "dark"` 仍能读取并迁移到 `outline`。旧 `visual.background` 接受原值，导出时直接使用透明画布。旧的浅色字或浅色线自定义如未达到可读性门槛，替换为当前风格的默认墨色。`publication` 不添加图例序号或线路数字徽标，配置中的业务数字原样显示。图例在黑白模式下用于列出类型，需逐条识别线路时可写 `label`，或设 `lineStyle: "color"` 恢复分类色。
 
 ## 可组合的设计参数
 
@@ -31,12 +31,12 @@ bin/doc-diagrams block-diagram examples/styles/blueprint.json --out diagrams/blu
 | 方向与层级 | `direction: right/down`，嵌套 `modules`，可按文档粒度设 `collapsed`。 | 横向适合宽版文档；跨层多、页面窄时测纵向。验证端口所属框、路线起止、分支和绕线。 |
 | 密度与留白 | `visual.layout.margin` 12–48，`nodeGap` 12–80，`layerGap` 20–180，`groupPadding` 12–48，`moduleMinWidth` 72–260，`labelMaxWidth` 90–380，均为 px。 | 间距是下限。标签需要留位时 ELK 可拉开，标签几何需要时会复排。框间距改善留白时也要核对画布缩放、交叉、转折及绝对线长。 |
 | 类型与文字 | `theme`、`legend`、`connectionLabels: none/explicit/type`、连接 `label`、`legendColumns` 1–12 和 `legendSwatchWidth` 12–48 px。 | 图例用于总线识别。平台用统一色并保留必要关系名。逐条检查线名与所属线路，省略重复的语义，图例过长时换行。 |
-| 字体与层次 | `font: noto-sans/roboto/plex-mono`，`systemText`、`moduleText`、`connectionText`、`legendText` 分别设 `size` 9–48 px 和 `weight` 400/700，`textColor` 设全图墨色。 | 默认 Noto，Roboto 和 IBM Plex Mono 提供拉丁字符字形，中文回退到 Noto 并保留补字。修改字号会重新测量。以发布后实际 CSS 宽度比较阅读尺寸。 |
+| 字体与层次 | `font: noto-sans/roboto/plex-mono`，`systemText`、`moduleText`、`connectionText`、`legendText` 分别设 `size` 9–48 px 和 `weight` 400/700，`textColor` 设全图墨色。 | 默认出版风格用 Roboto 显示拉丁字符，中文用 Noto Sans SC 和补字。选 `noto-sans` 时整图使用 Noto；`plex-mono` 适用于等宽拉丁字符。修改字号会重新测量。以发布后实际 CSS 宽度比较阅读尺寸。 |
 | 线条与箭头 | `lineWidth` 0.8–6 px，`lineJoin: round/miter`，`arrowHead: filled/open`，`arrowLength` 4–22 px、`arrowWidth` 4–20 px。顶层 `lineColor` 优先于 `visual.lineColor`。 | 箭头表达方向。端点锁定端口边界。线条跨越时让低优先级线留出空隙；连续总线沿用相同颜色。 |
 | 模块轮廓与填色 | `borderColor` 通配；`systemBorderColor`、`moduleBorderColor` 可分开设；对应线宽 0.6–5 px。`systemRadius` 0–28 px、`moduleRadius` 0–24 px。`systemFill`、`subsystemFill`、`moduleFill` 和大系统自己的 `fill` 支持十六进制色及 `none`。 | 对所有浅页面与局部颜色验收边线。用淡填色表层级，使用轮廓线时可全透。 |
-| 分类色与打印 | `visual.palette`、`colorSeed`、各 `busTypes[].color`、`lineStyle: color/print`。 | 同类型固定同色，显式颜色优先。自动色在满足背景对比的候选中按 Oklab 距离拉开。黑白打印用编号补足类别识别。 |
+| 分类色与打印 | `visual.palette`、`colorSeed`、各 `busTypes[].color`、`lineStyle: color/print`。 | 同类型固定同色，显式颜色优先。自动色在满足背景对比的候选中按 Oklab 距离拉开。其他风格显式切换到 `lineStyle: "print"` 时可使用编号。默认 `publication` 通过名称或标签表达类别。 |
 | 端口提示 | `boundaryMarkers` 控制交界标记开关和形状，`boundaryMarkerSize` 4–14 px。 | 默认关闭；接口评审需要精确指出过界位置时开启。固定端口顺序和正交走线由 ELK 管理。 |
-| 文档嵌入 | `--format svg/png/both`。SVG 保留文字编辑和缩放；PNG 输出二倍像素，并固定随包字体。 | 大图按容器宽度等比缩放。重复总线编号时同时看线宽和字号；尽量让复杂图可打开原件。 |
+| 文档嵌入 | `--format svg/png/both`。SVG 保留文字编辑和缩放；PNG 输出二倍像素，并固定随包字体。 | 大图按容器宽度等比缩放。缩放后同时观察线宽和字号，复杂图可打开原件。 |
 
 ```json
 {
@@ -69,4 +69,4 @@ bin/doc-diagrams block-diagram examples/styles/blueprint.json --out diagrams/blu
 
 - OpenTitan 的功能域组织帮助区分系统与子模块，C4 的关系表达帮助决定何时直接在线旁写关系名。 [OpenTitan](https://opentitan.org/book/hw/top_earlgrey/doc/specification.html#overview) · [C4](https://c4model.com/diagrams/notation)
 - Carbon 的分类色思路适合总线，ELK 负责固定端口与正交路线。图形的视觉比较同时关注交叉、转折及边间距。 [IBM Carbon](https://carbondesignsystem.com/data-visualization/color-palettes/) · [图布局可读性研究](https://pure.tue.nl/ws/portalfiles/portal/221570501/1_s2.0_S016412122200125X_main.pdf)
-- HTTP Archive 提供 Roboto 的真实网页采用数据。Noto 承担中文覆盖，IBM Plex Mono 用于等宽技术风格。字体文件和常规、粗体随 Linux 包，原始来源与裁剪见[运行库与字体来源](runtime-sources.md)。 [Web Almanac](https://almanac.httparchive.org/en/2025/fonts) · [Google Noto](https://design.google/library/open-source-custom-fonts-google) · [IBM Plex](https://www.ibm.com/design/language/typography/typeface/)
+- HTTP Archive 的 2025 网页 CSS 样本中，约 10%–10.7% 页面声明 Roboto，居该报告文字字体之首。网页声明统计无法代表全球跨媒介字体排序。微软将微软雅黑定位为简体中文屏幕字体，Windows 自带的微软雅黑与 Arial 要随应用重新分发时需要额外授权。公开离线包采用已获再分发许可的 Roboto 与 Noto，详见[运行库与字体来源](runtime-sources.md)。 [微软微软雅黑](https://learn.microsoft.com/en-us/typography/font-list/microsoft-yahei) · [微软字体再分发 FAQ](https://learn.microsoft.com/en-us/typography/fonts/font-faq#redistribution-and-extended-rights)。 [Web Almanac](https://almanac.httparchive.org/en/2025/fonts) · [Google Noto](https://design.google/library/open-source-custom-fonts-google) · [IBM Plex](https://www.ibm.com/design/language/typography/typeface/)

@@ -45,7 +45,7 @@ def check_canvas_alpha(root,png):
 def test():
     systems = {
         "classic":"Noto Sans CJK SC", "compact":"Roboto",
-        "publication":"Noto Sans CJK SC", "blueprint":"IBM Plex Mono",
+        "publication":"Roboto", "blueprint":"IBM Plex Mono",
         "daylight":"Roboto", "warm":"Noto Sans CJK SC",
         "outline":"Noto Sans CJK SC", "contrast":"Noto Sans CJK SC",
         "presentation":"Roboto"
@@ -78,7 +78,8 @@ def test():
                 assert min(contrast(line.get("fill"),color) for color in backgrounds) >= 4.5
             if name == "publication":
                 assert {route.get("stroke") for route in routes} == {"#222222"}
-                assert picture.findall(".//*[@data-print-key]")
+                assert not picture.findall(".//*[@data-print-key]")
+                assert ["".join(key.itertext()) for key in root.findall(f".//*[@data-bus-type]/{SVG}text")] == ["请求总线","数据总线","控制总线","状态总线"]
         assert len(pngs) == len(systems)
 
         source = json.loads((path/"classic.json").read_text(encoding="utf-8"))
@@ -86,6 +87,20 @@ def test():
             file = work/f"{label}.json"
             file.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
             return file
+        publication = json.loads((path/"publication.json").read_text(encoding="utf-8"))
+        publication.pop("style")
+        invoke(save(publication,"default"),"--out",work/"default")
+        assert parse(work/"default")[1] == parse(work/"publication")[1]
+        assert (work/"default/block-diagram.svg").read_bytes() == (work/"publication/block-diagram.svg").read_bytes()
+        publication["busTypes"][0]["name"] = "2 路请求"
+        publication["connections"][0]["label"] = "通道 7"
+        invoke(save(publication,"business-numbers"),"--out",work/"business-numbers")
+        numeric_root,_ = parse(work/"business-numbers")
+        assert "2 路请求" in "".join(numeric_root.find(".//*[@data-bus-type='request']").itertext())
+        numeric_connection = publication["connections"][0]["id"]
+        assert "通道 7" in "".join(numeric_root.find(f".//*[@data-connection-label='{numeric_connection}']").itertext())
+        assert not numeric_root.findall(".//*[@data-print-key]")
+
         # Equal estimated geometry for these two sans families isolates a real PNG font change.
         invoke(save({**source,"visual":{"font":"roboto"}},"roboto"),"--out",work/"roboto")
         plain_root,plain = parse(work/"classic")
