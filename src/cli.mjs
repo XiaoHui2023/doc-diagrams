@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -52,10 +52,13 @@ export async function run() {
     if (values.format !== 'png') images.push([`${command}.svg`, svg]);
     if (values.format !== 'svg') {
       const { Resvg } = await import('@resvg/resvg-js');
-      const fontDirs = [fileURLToPath(new URL('../fonts/', import.meta.url))];
+      const fontDirectory = fileURLToPath(new URL('../fonts/', import.meta.url));
+      // Keep face selection independent of filesystem directory order.
+      const fontFiles = (await readdir(fontDirectory)).filter(name => /\.(otf|ttf)$/.test(name))
+        .sort().map(name => join(fontDirectory, name));
       const png = new Resvg(raster, {
         fitTo: { mode: 'zoom', value: 2 },
-        font: { fontDirs, loadSystemFonts: false, defaultFontFamily: 'Noto Sans CJK SC', sansSerifFamily: 'Noto Sans CJK SC' },
+        font: { fontFiles, loadSystemFonts: false, defaultFontFamily: 'Noto Sans CJK SC', sansSerifFamily: 'Noto Sans CJK SC' },
         logLevel: 'off'
       }).render().asPng();
       images.push([`${command}.png`, png]);
