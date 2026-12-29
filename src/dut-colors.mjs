@@ -29,62 +29,90 @@ function perceptual(color) {
   ];
 }
 
-function stableIndex(id) {
-  return [...id].reduce((sum, char) => (Math.imul(sum, 31) + char.charCodeAt(0)) >>> 0, 0);
+function mix(value) {
+  value = Math.imul(value ^ (value >>> 16), 0x7FEB352D);
+  value = Math.imul(value ^ (value >>> 15), 0x846CA68B);
+  return (value ^ (value >>> 16)) >>> 0;
 }
 
-function* candidates(start, step, limit) {
-  for (let i = 0; i < limit; i++) {
-    const rgb = (start + Math.imul(i, step)) & 0xFFFFFF;
-    yield `#${rgb.toString(16).toUpperCase().padStart(6, '0')}`;
-  }
+function stableIndex(id, seed) {
+  return mix([...id].reduce((sum, char) => Math.imul(sum,31) + char.charCodeAt(0),seed));
 }
 
-export function colorsFor(types) {
-  const selected = new Map();
-  const used = new Set();
-  const labs = [];
-  function reserve(type, color) {
-    used.add(color);
-    labs.push(perceptual(color));
-    selected.set(type.id, color);
+const hex = value => `#${value.toString(16).toUpperCase().padStart(6,'0')}`;
+
+function candidatePool() {
+  const colors = new Set(palette);
+  const steps = Array.from({length: 17}, (_,i) => Math.min(16*i,255));
+  for (const r of steps) for (const g of steps) for (const b of steps) {
+    colors.add(hex((r << 16) | (g << 8) | b));
   }
-  for (const type of types) if (type.color) reserve(type, type.color);
-  const automatic = types.filter(type => !type.color).sort((a,b) => a.id < b.id ? -1 : 1);
-  for (const type of automatic) {
-    const index = stableIndex(type.id);
-    const start = index % palette.length;
-    const base = palette.slice(start).concat(palette.slice(0,start)).find(color => !used.has(color));
-    if (base) {
-      reserve(type, base);
-      continue;
+  return [...colors].flatMap(color => {
+    const lab = perceptual(color);
+    const chroma = Math.hypot(lab[1],lab[2]);
+    if (lab[0] < 0.37 || lab[0] > 0.63 || chroma < 0.045 || chroma > 0.215 || luminance(color) > 0.22) {
+      return [];
     }
-    let choice;
-    let distance = -1;
-    for (const candidate of candidates(index, 0x3C6EF3, 384)) {
-      if (used.has(candidate)) continue;
-      const lab = perceptual(candidate);
-      const chroma = Math.hypot(lab[1], lab[2]);
-      if (lab[0] < 0.38 || lab[0] > 0.54 || chroma < 0.05 || chroma > 0.17) continue;
-      let separation = Infinity;
-      for (const [l,a,b] of labs) separation = Math.min(separation, Math.hypot(l-lab[0], a-lab[1], b-lab[2]));
-      if (separation > distance) {
-        choice = candidate;
-        distance = separation;
-      }
+    return [{color,lab}];
+  });
+}
+
+let cachedPool;
+const distance = (a,b) => (a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2;
+
+function spread(pool, count, fixed, seed) {
+  const closest = new Float64Array(pool.length).fill(Infinity);
+  const chosen = [];
+  const update = lab => {
+    for (const [i,candidate] of pool.entries()) closest[i] = Math.min(closest[i],distance(lab,candidate.lab));
+  };
+  for (const lab of fixed) update(lab);
+  let score = Infinity;
+  for (let step = 0; step < count; step++) {
+    let index = seed % pool.length;
+    for (let i = 0; i < closest.length; i++) {
+      if (closest[i] > closest[index]) index = i;
     }
-    choice ??= [...candidates(index, 0x3C6EF3, 1024)].find(color => !used.has(color) && luminance(color) <= 0.22);
+    score = Math.min(score, closest[index]);
+    chosen.push(pool[index].color);
+    update(pool[index].lab);
+    closest[index] = -1;
+  }
+  return {score,chosen};
+}
+
+export function colorsFor(types, seed = 8206) {
+  const selected = new Map(types.filter(type => type.color).map(type => [type.id,type.color]));
+  const automatic = types.filter(type => !type.color).sort((a,b) => (
+    stableIndex(a.id,seed) - stableIndex(b.id,seed) || a.id.localeCompare(b.id,'en')
+  ));
+  if (!automatic.length) return selected;
+  const used = new Set(selected.values());
+  const fixed = [...used].map(perceptual);
+  cachedPool ??= candidatePool();
+  const pool = cachedPool.filter(candidate => !used.has(candidate.color));
+  const count = Math.min(automatic.length,pool.length);
+  const attempts = fixed.length || count > 32 ? 1 : 12;
+  let best = {score: -1, chosen: []};
+  for (let i = 0; i < attempts; i++) {
+    const trial = spread(pool,count,fixed,mix(seed+i+1));
+    if (trial.score > best.score) best = trial;
+  }
+  let cursor = 0;
+  for (const [index,type] of automatic.entries()) {
+    let choice = best.chosen[index];
     if (!choice) {
-      for (let value = 0; value <= 0xFFFFFF; value++) {
-        const color = `#${value.toString(16).toUpperCase().padStart(6, '0')}`;
-        if (!used.has(color)) {
+      while (cursor <= 0xFFFFFF) {
+        const color = hex((mix(seed) + Math.imul(cursor++,0x3C6EF3)) & 0xFFFFFF);
+        if (!used.has(color) && luminance(color) <= 0.22) {
           choice = color;
           break;
         }
       }
     }
-    if (!choice) throw new Error('More total bus types than available sRGB colors');
-    reserve(type, choice);
+    if (!choice) throw new Error('More total bus types than available contrasting sRGB colors');
+    used.add(choice);
+    selected.set(type.id,choice);
   }
   return selected;
 }

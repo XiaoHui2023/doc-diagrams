@@ -31,11 +31,6 @@ def box(element):
     return x, y, x + w, y + h
 
 
-def center(rect):
-    a, b, c, d = rect
-    return (a+c)/2, (b+d)/2
-
-
 def boundary(p, rect):
     x, y = p
     l, t, r, b = rect
@@ -65,8 +60,10 @@ def inspect(out, config, *, removed=()):
         for e in legend
     }
     groups = {e.get("data-module"): box(e) for e in plot.iter(SVG+"rect") if e.get("data-module")}
-    ports = {e.get("data-port"): center(box(e)) for e in plot.iter(SVG+"rect") if e.get("data-port")}
+    anchors = plot.findall(".//*[@data-port]")
+    ports = {e.get("data-port"): (float(e.get("data-x")),float(e.get("data-y"))) for e in anchors}
     ancestry, redirects = {}, {}
+    module_ports, compound = {}, set()
     def visit(modules, parents=(), folded=None):
         for module in modules:
             id_ = module["id"]
@@ -75,6 +72,9 @@ def inspect(out, config, *, removed=()):
             else:
                 assert id_ in groups
                 ancestry[id_] = parents
+                module_ports.update((id_+":"+p["id"],p["side"]) for p in module.get("ports", []))
+                if module.get("modules"):
+                    compound.add(id_)
                 if parents:
                     l,t,r,b = groups[parents[-1]]
                     L,T,R,B = groups[id_]
@@ -82,6 +82,18 @@ def inspect(out, config, *, removed=()):
             visit(module.get("modules", []), (*parents, id_), folded or (id_ if module.get("collapsed") else None))
     visit(config["modules"])
     assert set(groups) == set(ancestry)
+    setting = config.get("boundaryMarkers",False)
+    shape = setting.get("shape") if isinstance(setting,dict) else "square"
+    tags = {"square":"rect","circle":"circle","diamond":"polygon","polygon":"polygon"}
+    for item in anchors:
+        key = item.get("data-port")
+        module = key.split(":")[0]
+        x,y = ports[key]
+        left,top,right,bottom = groups[module]
+        side_coord = {"north":(y,top),"east":(x,right),"south":(y,bottom),"west":(x,left)}
+        assert math.isclose(*side_coord[module_ports[key]],abs_tol=0.03)
+        assert boundary((x,y),groups[module])
+        assert [child.tag for child in item] == ([SVG+tags[shape]] if setting and module in compound else [])
     expected = {e["id"]: e for e in config["connections"] if e["id"] not in removed}
     assert set(swatches) == {e["type"] for e in expected.values()}
     print_mode = config.get("lineStyle") == "print"
@@ -146,6 +158,41 @@ def test():
             path = base / f"{name}.json"
             path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
             return path
+        default_routes = [e.attrib for e in ET.parse(base/"small"/"dut.svg").getroot().findall(".//*[@data-connection]")]
+        for name,setting in [
+            ("disabled",False),("square",True),("circle",{"shape":"circle"}),
+            ("diamond",{"shape":"diamond"}),
+            ("custom",{"shape":"polygon","points":[[0,-1],[1,0.65],[-1,0.65]]})
+        ]:
+            cfg = {**small,"boundaryMarkers":setting}
+            invoke(write(cfg,name),"--out",base/name)
+            r,_ = inspect(base/name,cfg)
+            assert [e.attrib for e in r.findall(".//*[@data-connection]")] == default_routes
+            same_png = (base/name/"dut.png").read_bytes() == (base/"small"/"dut.png").read_bytes()
+            assert same_png == (not setting)
+
+        base_dense = base/"dense"/"dut.svg"
+        def colors(file):
+            return {e.get("data-bus-type"):e.find(SVG+"path").get("stroke") for e in ET.parse(file).getroot().findall(".//*[@data-bus-type]")}
+        reordered = {**dense,"busTypes":list(reversed(dense["busTypes"]))}
+        invoke(write(reordered,"reordered"),"--out",base/"reordered","--format","svg")
+        assert colors(base_dense) == colors(base/"reordered"/"dut.svg")
+        seeded = {"colorSeed":23,**dense}
+        seeded["busTypes"] = [dict(item) for item in dense["busTypes"]]
+        seeded["busTypes"][0]["color"] = "#0B7468"
+        invoke(write(seeded,"seeded"),"--out",base/"seeded")
+        _,colored = inspect(base/"seeded",seeded)
+        assert colored[seeded["busTypes"][0]["id"]][0] == "#0B7468"
+        invoke(write({**seeded,"colorSeed":24},"new-seed"),"--out",base/"new-seed","--format","svg")
+        assert colors(base/"new-seed"/"dut.svg") != colors(base/"seeded"/"dut.svg")
+        assert colors(base/"new-seed"/"dut.svg")[seeded["busTypes"][0]["id"]] == "#0B7468"
+        for name,setting,location in [
+            ("invalid-shape",{"shape":"ellipse"},"/boundaryMarkers"),
+            ("flat-polygon",{"shape":"polygon","points":[[-1,0],[0,0],[1,0]]},"/boundaryMarkers/points"),
+        ]:
+            cfg = {**small,"boundaryMarkers":setting}
+            error = invoke(write(cfg,name),"--check",success=False).stderr
+            assert location in error
         print_config = copy.deepcopy(dense)
         print_config["lineStyle"] = "print"
         invoke(write(print_config,"print"), "--out", base/"print")

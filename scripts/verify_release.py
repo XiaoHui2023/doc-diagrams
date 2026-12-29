@@ -5,6 +5,7 @@ import importlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import sys
 import tarfile
@@ -76,14 +77,24 @@ def verify():
     print(f"Release archive and offline output match source data ({archive_sha}).")
 
 
+def selected_runtime(control, selection):
+    managed = control.parents[1].resolve()
+    runtime = Path(selection["active_root"]).resolve()
+    identity = selection["active_sha256"]
+    require(re.fullmatch(r"[0-9a-f]{64}", identity) and runtime.name == identity,
+            "unexpected host runtime identity")
+    require(runtime.parent in {managed / "releases", managed / "runtime-releases"},
+            "unexpected host runtime root")
+    return runtime
+
+
 def managed_receipt():
     keys = ["CODEX_GATE_CHALLENGE", "CODEX_GATE_POLICY_SHA256", "CODEX_GATE_COMMAND_SHA256"]
     context = {key: os.environ.get(key) for key in keys}
     require(all(context.values()), "managed gate context is required")
     control = Path(os.environ["ProgramData"]) / "OpenAI/Codex/control/bootstrap-selection.json"
     selection = json.loads(control.read_text(encoding="utf-8-sig"))
-    runtime = Path(selection["active_root"]).resolve()
-    require(runtime.is_relative_to(control.parents[1] / "runtime-releases"), "unexpected host runtime root")
+    runtime = selected_runtime(control, selection)
     sys.path.insert(0, str(runtime))
     host = importlib.import_module("gate_runtime.artifacts")
     api = importlib.import_module("gate_runtime.policy")

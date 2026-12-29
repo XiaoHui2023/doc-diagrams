@@ -180,11 +180,28 @@ function legendLayout(types, width, print) {
   return { entries, height: types.length ? y + rowHeight + 10 : margin };
 }
 
-function drawDiagram(geometry, legend, colors, width, height, print) {
+function boundaryMarker(setting, x, y) {
+  const paint = `fill="#FFFFFF" stroke="${border}" stroke-width="1.5"`;
+  switch (setting.shape) {
+    case 'circle':
+      return `<circle cx="${n(x)}" cy="${n(y)}" r="3.5" ${paint}/>`;
+    case 'diamond':
+    case 'polygon': {
+      const points = setting.points ?? [[0,-1],[1,0],[0,1],[-1,0]];
+      const coordinates = points.map(([dx,dy]) => `${n(x+3.5*dx)},${n(y+3.5*dy)}`).join(' ');
+      return `<polygon points="${coordinates}" stroke-linejoin="round" ${paint}/>`;
+    }
+    default:
+      return `<rect x="${n(x-3.5)}" y="${n(y-3.5)}" width="7" height="7" rx="1" ${paint}/>`;
+  }
+}
+
+function drawDiagram(geometry, legend, colors, width, height, print, boundaryMarkers) {
   const { nodes, lines, labels } = geometry;
   const groups = [];
   const headings = [];
   const ports = [];
+  const connected = new Set(lines.flatMap(line => [line.edge.from.id,line.edge.to.id]));
   const paint = type => print ? '#222222' : colors.get(type);
   for (const { node, at, module, lines: text, size, rowHeight, expanded } of nodes) {
     const { x,y } = at;
@@ -194,8 +211,11 @@ function drawDiagram(geometry, legend, colors, width, height, print) {
     const center = y + (node.height - (text.length-1)*rowHeight)/2 + size*0.34;
     headings.push({ lines: text, style, x: x+(expanded?14:node.width/2), y: expanded?y+size+9:center });
     for (const p of node.ports ?? []) {
-      if (!lines.some(line => line.edge.from.id === p.id || line.edge.to.id === p.id)) continue;
-      ports.push(`<rect data-port="${xml(p.id.slice(2))}" x="${n(x+p.x-3.5)}" y="${n(y+p.y-3.5)}" width="7" height="7" rx="1" fill="#FFFFFF" stroke="${border}" stroke-width="1.5"/>`);
+      if (!connected.has(p.id)) continue;
+      const portX = x+p.x;
+      const portY = y+p.y;
+      const mark = module.modules && boundaryMarkers ? boundaryMarker(boundaryMarkers,portX,portY) : '';
+      ports.push(`<g data-port="${xml(p.id.slice(2))}" data-x="${n(portX)}" data-y="${n(portY)}">${mark}</g>`);
     }
   }
 
@@ -255,11 +275,11 @@ export async function renderDut(model, fallback) {
   const geometry = diagramGeometry(layout);
   const used = new Set(geometry.lines.map(line => line.edge.type));
   const types = [...model.busTypes.values()].filter(type => used.has(type.id));
-  const colors = colorsFor([...model.busTypes.values()]);
   const print = model.config.lineStyle === 'print';
+  const colors = print ? null : colorsFor([...model.busTypes.values()], model.config.colorSeed);
   const width = Math.ceil(Math.max(250, layout.graph.width + 2*margin));
   const legend = legendLayout(types,width,print);
   const height = Math.ceil(layout.graph.height + legend.height + margin);
-  const image = drawDiagram(geometry,legend,colors,width,height,print);
+  const image = drawDiagram(geometry,legend,colors,width,height,print,model.config.boundaryMarkers);
   return { svg: image(font), raster: fallback ? image(rasterFont,fallback) : undefined };
 }

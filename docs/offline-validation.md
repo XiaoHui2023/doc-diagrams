@@ -16,3 +16,9 @@ python tests/check_flow.py evidence/offline-images/flowchart.svg
 ```
 
 命令用 root 准备隔离环境，以普通用户运行解包后的公开 CLI。在空 PATH 下生成 SVG/PNG，记录实际发行版、只有回环接口的网络命名空间和归档摘要。正式发布前用同一个 SHA-256 的归档跑四发行版矩阵，再从公开地址匿名下载核对并复跑。公开仓库使用唯一滚动标签，并核对资产与构建源码。 [Ubuntu Base 归档](https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/)
+
+## 发布时的复核
+
+- 用 Git 暂存树或目标提交导出源码，再运行打包脚本。Windows 工作树可能引入 CRLF，出图仍然一致，归档字节却可能与 Git 源码不同。以归档内文件和 Git blob 的比较结果为准。
+- 以源码提交、归档摘要和匿名下载实跑绑定同一次发布。遇到本地 CDN 下载超时，可在托管 Linux runner 上从同一公开地址下载，在无网络容器中复测两种图的 CLI 与输出。HTTP 状态、文件大小和元数据用于诊断，验收需要真实下载字节和出图结果。
+- 滚动替换时先验证新附件的摘要，保留上一版直至新公开下载通过验收。最后核对唯一 tag、Release 及正式资产集合，记录验证链接。

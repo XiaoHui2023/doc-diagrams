@@ -22,6 +22,14 @@ function visibleText(value, field) {
 }
 
 function buildModel(config) {
+  const points = config.boundaryMarkers?.points;
+  if (points) {
+    const twiceArea = points.reduce((sum, [x,y], index) => {
+      const [nextX,nextY] = points[(index+1) % points.length];
+      return sum + x*nextY - y*nextX;
+    }, 0);
+    if (Math.abs(twiceArea) < 0.01) throw new Error('/boundaryMarkers/points: polygon area is too small');
+  }
   const modules = new Map();
   function readModules(items, field, ancestors = [], folded) {
     for (const [index, input] of items.entries()) {

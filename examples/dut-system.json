@@ -48,23 +48,19 @@
   "busTypes": [
     {
       "id": "request",
-      "name": "请求总线",
-      "color": "#2563A6"
+      "name": "请求总线"
     },
     {
       "id": "data",
-      "name": "数据总线",
-      "color": "#0B7468"
+      "name": "数据总线"
     },
     {
       "id": "control",
-      "name": "控制总线",
-      "color": "#4B6D23"
+      "name": "控制总线"
     },
     {
       "id": "status",
-      "name": "状态总线",
-      "color": "#A03556"
+      "name": "状态总线"
     }
   ],
   "connections": [
