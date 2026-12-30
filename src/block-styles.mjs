@@ -4,7 +4,7 @@ const base = {
   font: 'roboto', systemFill: '#F1F6FB', subsystemFill: '#F2F8F4',
   moduleFill: '#FFFFFF', textColor: '#182738', borderColor: '#687B90', lineColor: '#334155',
   lineWidth: 2.5, arrowLength: 9, arrowWidth: 8, systemBorderWidth: 1.45, moduleBorderWidth: 1.2,
-  systemRadius: 9, moduleRadius: 6, arrowHead: 'filled', lineJoin: 'round',
+  systemRadius: 9, moduleRadius: 6, arrowHead: 'filled', lineJoin: 'round', crossing: 'bridge',
   legendColumns: 7, legendSwatchWidth: 24, boundaryMarkerSize: 7,
   layout: { margin: 24, nodeGap: 20, layerGap: 40, groupPadding: 18, moduleMinWidth: 110, labelMaxWidth: 190 },
   systemText: {font: 'noto-sans', size: 19, weight: 700}, moduleText: {size: 15, weight: 400},

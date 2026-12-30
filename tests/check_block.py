@@ -163,6 +163,7 @@ def inspect(out, config, *, removed=()):
 
 
 def test():
+    subprocess.run(["node",str(ROOT/"tests/check_block_crossings.mjs")],check=True,timeout=8)
     small_path, dense_path = (ROOT / "examples" / f"block-{name}.json" for name in ("rtl","dense"))
     small, dense = (json.loads(p.read_text(encoding="utf-8")) for p in (small_path,dense_path))
     platform_path = ROOT / "examples/block-platform.json"
@@ -181,6 +182,19 @@ def test():
             path = base / f"{name}.json"
             path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
             return path
+        dense_svg = base/"dense/block-diagram.svg"
+        bridge_root = ET.parse(dense_svg).getroot()
+        assert any("A" in item.get("d") for item in bridge_root.findall(".//*[@data-connection]"))
+        legacy_crossings = {**dense,"visual":{"crossing":"gap"}}
+        invoke(write(legacy_crossings,"gap"), "--out", base/"gap")
+        gap_root,_ = inspect(base/"gap",legacy_crossings)
+        assert all("A" not in item.get("d") for item in gap_root.findall(".//*[@data-connection]"))
+        assert gap_root.findall(f".//{SVG}mask/{SVG}circle")
+        assert [dot.attrib for dot in bridge_root.findall(".//*[@data-junction]")] == [
+            dot.attrib for dot in gap_root.findall(".//*[@data-junction]")]
+        assert (base/"dense/block-diagram.png").read_bytes() != (base/"gap/block-diagram.png").read_bytes()
+        bad_crossing = {**dense,"visual":{"crossing":"invalid"}}
+        assert "/visual/crossing" in invoke(write(bad_crossing,"bad-crossing"),"--check",success=False).stderr
         overridden = {**platform,"legend":True,"connectionLabels":"none"}
         invoke(write(overridden,"override"),"--out",base/"override")
         inspect(base/"override",overridden)

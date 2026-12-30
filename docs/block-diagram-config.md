@@ -90,7 +90,13 @@ bin/doc-diagrams block-diagram examples/block-dense.json --out diagrams/dense --
 
 ## 布局和判读
 
-Eclipse ELK Layered 对模块分层，拥挤时安排通道和正交路由。显式端口由其所属模块、固定侧和顺序决定。关闭边界标记时，连线仍准确连接具名端口。圆点表示共有线段分支，交叉处的小间隙表示两条线路不相连。图例只由彩线和总线类型组成。系统框内的名称是输入里的模块名。
+Eclipse ELK Layered 对模块分层，拥挤时安排通道和正交路由。显式端口由其所属模块、固定侧和顺序决定。关闭边界标记时，连线仍准确连接具名端口。圆点表示共有线段分支。交叉但不相连时，默认用弧桥。图例只由彩线和总线类型组成。系统框内的名称是输入里的模块名。
+
+用 `visual.crossing` 选择跨线方式。默认 `bridge` 在一条线上画跨越弧，另一条线在弧顶留下透明短缺口。弧桥靠近端口、拐角、标签、模块边界或分支点时会改用断口。`gap` 直接在交叉点留断口。两种样式均沿用端口、箭头和分支语义。
+
+```json
+{"visual":{"crossing":"gap"}}
+```
 
 参考工业框图的层级和连线后，保留宏观模块边界、正交总线和简洁的线色映射。 [OpenTitan Earl Grey 总览](https://opentitan.org/book/hw/top_earlgrey/doc/specification.html#overview) · [AMD AXI Interconnect 框图](https://docs.amd.com/r/en-US/pg059-axi-interconnect/Product-Specification) · [Intel Agilex 总线图例](https://cdrdv2-public.intel.com/667113/mnl-1100-683567-667113.pdf#page=89) · [ELK Layered](https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html)
 

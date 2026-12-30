@@ -1,5 +1,6 @@
 import { n, xml } from './diagram-text.mjs';
 import { blockWords } from './block-fonts.mjs';
+import { crossingPath, planCrossings } from './block-crossings.mjs';
 import { colorsFor } from './block-colors.mjs';
 import { layoutBlock } from './block-layout.mjs';
 import { placeBlockLabels } from './block-labels.mjs';
@@ -7,35 +8,6 @@ import { placeBlockLabels } from './block-labels.mjs';
 const point = (origin, p) => ({ x: origin.x + p.x, y: origin.y + p.y });
 const same = (a,b) => Math.abs(a.x-b.x) < 0.001 && Math.abs(a.y-b.y) < 0.001;
 const segments = points => points.slice(1).map((end,i) => [points[i],end]);
-const between = (v,a,b) => Math.min(a,b) + 0.001 < v && v < Math.max(a,b) - 0.001;
-
-function crossing(a,b) {
-  const vertical = line => Math.abs(line[0].x-line[1].x) < 0.001;
-  if (vertical(a) === vertical(b)) return;
-  const [upright, flat] = vertical(a) ? [a,b] : [b,a];
-  const { x } = upright[0];
-  const { y } = flat[0];
-  if (between(x, flat[0].x, flat[1].x) && between(y, upright[0].y, upright[1].y)) return { x,y };
-}
-
-function crossingGaps(lines) {
-  const gaps = lines.map(() => []);
-  for (const [i,a] of lines.entries()) {
-    for (let j = i+1; j < lines.length; j++) {
-      const b = lines[j];
-      if (a.edge.id === b.edge.id) continue;
-      const low = b.edge.role === 'main' && a.edge.role !== 'main' ? i : j;
-      for (const s of a.segments) {
-        for (const t of b.segments) {
-          const p = crossing(s,t);
-          if (p && !gaps[low].some(existing => same(existing,p))) gaps[low].push(p);
-        }
-      }
-    }
-  }
-  return gaps;
-}
-
 function sharedPrefix(a,b) {
   if (!same(a[0],b[0])) return;
   const direction = (p,q) => [Math.sign(n(q.x-p.x)), Math.sign(n(q.y-p.y))].join(',');
@@ -206,7 +178,8 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
   }
 
   const masks = [];
-  const gaps = crossingGaps(lines);
+  const junctionPoints = junctions(lines);
+  const crossings = planCrossings(geometry,junctionPoints,style);
   const continued = new Set(lines.filter(line => line.source && line.edge.from.port).map(line => `${line.edge.type}|${line.edge.from.id}`));
   const markers = new Map(types.map((type,i) => [type.id,`block-arrow-${i}`]));
   const twoWayTypes = new Set(lines.filter(line => line.edge.bidirectional).map(line => line.edge.type));
@@ -230,20 +203,23 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
     return twoWayTypes.has(type.id) ? [end,start] : [end];
   });
   const paths = lines.map((line,i) => {
-    const { edge, points } = line;
-    const path = points.map((p,j) => `${j?'L':'M'}${n(p.x)} ${n(p.y)}`).join('');
+    const {edge} = line;
+    const {arcs,holes} = crossings[i];
+    const path = crossingPath(line,arcs);
     const stop = line.target && !continued.has(`${edge.type}|${edge.to.id}`);
     const begin = line.source && edge.bidirectional;
     const marker = markers.get(edge.type);
-    const mask = gaps[i].length ? ` mask="url(#block-gap-${i})"` : '';
-    if (mask) {
-      const holes = gaps[i].map(p => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(3.15+lineWidth/2)}" fill="#000000"/>`).join('');
-      masks.push(`<mask id="block-gap-${i}" maskUnits="userSpaceOnUse" x="-8" y="-8" width="${width+16}" height="${height+16}"><rect x="-8" y="-8" width="${width+16}" height="${height+16}" fill="#FFFFFF"/>${holes}</mask>`);
-    }
-    return `<path data-connection="${xml(edge.id)}" data-type="${xml(edge.type)}" d="${path}" stroke="${paint(edge.type)}"${stop?` marker-end="url(#${marker})"`:''}${begin?` marker-start="url(#${marker}-start)"`:''}${mask}/>`;
+    const arrows = `${stop?` marker-end="url(#${marker})"`:''}${begin?` marker-start="url(#${marker}-start)"`:''}`;
+    const stroke = `<path data-connection="${xml(edge.id)}" data-type="${xml(edge.type)}" d="${path}" stroke="${paint(edge.type)}"`;
+    if (!holes.length) return `${stroke}${arrows}/>`;
+    const cut = holes.map(p => `<circle cx="${n(p.x)}" cy="${n(p.y)}" r="${n(p.radius)}" fill="#000000"/>`).join('');
+    masks.push(`<mask id="block-gap-${i}" maskUnits="userSpaceOnUse" x="-8" y="-8" width="${width+16}" height="${height+16}"><rect x="-8" y="-8" width="${width+16}" height="${height+16}" fill="#FFFFFF"/>${cut}</mask>`);
+    // The crossing mask belongs to the stroke; end markers remain visible even on short segments.
+    const markersOnly = arrows ? `<path d="${path}" stroke="none"${arrows}/>` : '';
+    return `${stroke} mask="url(#block-gap-${i})"/>${markersOnly}`;
   });
 
-  const dots = junctions(lines).map(({ p,type }) => `<circle data-junction="${xml(type)}" cx="${n(p.x)}" cy="${n(p.y)}" r="${lineWidth+1}" fill="${paint(type)}"/>`);
+  const dots = junctionPoints.map(({ p,type }) => `<circle data-junction="${xml(type)}" cx="${n(p.x)}" cy="${n(p.y)}" r="${lineWidth+1}" fill="${paint(type)}"/>`);
   function image(fallback) {
     const title = '<desc id="block-description">Module and connection diagram</desc>';
     const legendItems = legend.entries.map(type => (
