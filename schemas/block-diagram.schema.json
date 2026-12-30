@@ -82,7 +82,7 @@
         "arrowHead": {"enum": ["filled", "open"]},
         "arrowStrokeWidth": {"type": "number", "minimum": 0.6, "maximum": 5},
         "lineJoin": {"enum": ["round", "miter"]},
-        "crossing": {"enum": ["bridge", "gap"]},
+        "crossing": {"enum": ["bridge", "gap", "sharp", "square", "none"]},
         "legendColumns": {"type": "integer", "minimum": 1, "maximum": 12},
         "legendSwatchWidth": {"type": "integer", "minimum": 12, "maximum": 48},
         "boundaryMarkerSize": {"type": "number", "minimum": 4, "maximum": 14},

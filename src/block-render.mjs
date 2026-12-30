@@ -204,8 +204,8 @@ function drawDiagram(geometry, legend, types, paint, width, height, style, bound
   });
   const paths = lines.map((line,i) => {
     const {edge} = line;
-    const {arcs,holes} = crossings[i];
-    const path = crossingPath(line,arcs);
+    const {jumps,holes} = crossings[i];
+    const path = crossingPath(line,jumps);
     const stop = line.target && !continued.has(`${edge.type}|${edge.to.id}`);
     const begin = line.source && edge.bidirectional;
     const marker = markers.get(edge.type);

@@ -193,6 +193,16 @@ def test():
         assert [dot.attrib for dot in bridge_root.findall(".//*[@data-junction]")] == [
             dot.attrib for dot in gap_root.findall(".//*[@data-junction]")]
         assert (base/"dense/block-diagram.png").read_bytes() != (base/"gap/block-diagram.png").read_bytes()
+        figures = {(base/"dense/block-diagram.png").read_bytes(),(base/"gap/block-diagram.png").read_bytes()}
+        for mode in ("sharp","square","none"):
+            config = {**dense,"visual":{"crossing":mode}}
+            invoke(write(config,mode),"--out",base/mode)
+            root = ET.parse(base/mode/"block-diagram.svg").getroot()
+            assert bool(root.findall(f".//{SVG}mask")) == (mode!="none")
+            assert [dot.attrib for dot in root.findall(".//*[@data-junction]")] == [
+                dot.attrib for dot in bridge_root.findall(".//*[@data-junction]")]
+            figures.add((base/mode/"block-diagram.png").read_bytes())
+        assert len(figures)==5
         bad_crossing = {**dense,"visual":{"crossing":"invalid"}}
         assert "/visual/crossing" in invoke(write(bad_crossing,"bad-crossing"),"--check",success=False).stderr
         overridden = {**platform,"legend":True,"connectionLabels":"none"}
